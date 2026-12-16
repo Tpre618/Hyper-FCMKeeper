@@ -1,10 +1,10 @@
 #!/system/bin/sh
 # 把模块目录打成可刷入的 zip（store 方式，不压缩；纯 shell，无 zip 依赖）
-# 用法：sh build/mkzip.sh module dist/HyperOS-GMS-FCM-Keepalive.zip
+# 用法：sh build/mkzip.sh module dist/Hyper-FCMKeeper.zip
 # 基于 1313mumu/gms-cn-fix 的 build/mkzip.sh（MIT）修改。
 
 SRC=${1:-module}
-OUT=${2:-dist/HyperOS-GMS-FCM-Keepalive.zip}
+OUT=${2:-dist/Hyper-FCMKeeper.zip}
 
 ROOT=$PWD
 OUTDIR=$(dirname "$OUT")

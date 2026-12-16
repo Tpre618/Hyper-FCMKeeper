@@ -1,12 +1,12 @@
-# HyperOS GMS / FCM Keepalive
+# Hyper-FCMKeeper
 
 > [!NOTE]
 > 本仓库的代码修改、文档与发布由 **DeepSeek（AI）** 生成/完成（2026-12-16）。刷入前请自行审查代码与风险。
 
 国行 Xiaomi HyperOS 的 GMS 补全与 FCM 保活模块（Magisk / KernelSU / APatch）。
 
-[![License](https://img.shields.io/github/license/Tpre618/HyperOS-GMS-FCM-Keepalive)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/Tpre618/HyperOS-GMS-FCM-Keepalive)](https://github.com/Tpre618/HyperOS-GMS-FCM-Keepalive/releases)
+[![License](https://img.shields.io/github/license/Tpre618/Hyper-FCMKeeper)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/Tpre618/Hyper-FCMKeeper)](https://github.com/Tpre618/Hyper-FCMKeeper/releases)
 
 > 基于 [1313mumu/gms-cn-fix](https://github.com/1313mumu/gms-cn-fix) v1.0.0 修改。
 > 实测环境：Xiaomi 15（24129PN74C），HyperOS 4.0.4.0.XOCCNXM，Android 17，KernelSU。
@@ -40,7 +40,7 @@ Google 服务器 ── MCS 长连接 ──> GMS ── c2dm 广播 ──> 目
 
 ## 安装
 
-1. 从 [Releases](https://github.com/Tpre618/HyperOS-GMS-FCM-Keepalive/releases) 下载 `HyperOS-GMS-FCM-Keepalive.zip`。
+1. 从 [Releases](https://github.com/Tpre618/Hyper-FCMKeeper/releases) 下载 `Hyper-FCMKeeper.zip`。
 2. Magisk：模块 → 从本地安装 → 选择 zip → 重启。
 3. KernelSU / APatch：直接刷入 zip → 重启。
 
