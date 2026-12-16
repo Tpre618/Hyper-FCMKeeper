@@ -1,5 +1,8 @@
 # HyperOS GMS / FCM Keepalive
 
+> [!NOTE]
+> 本仓库的代码修改、文档与发布由 **DeepSeek（AI）** 生成/完成（2026-12-16）。刷入前请自行审查代码与风险。
+
 国行 Xiaomi HyperOS 的 GMS 补全与 FCM 保活模块（Magisk / KernelSU / APatch）。
 
 [![License](https://img.shields.io/github/license/Tpre618/HyperOS-GMS-FCM-Keepalive)](LICENSE)
@@ -117,6 +120,12 @@ FCM 诊断页：
 - [kooritea/fcmfix](https://github.com/kooritea/fcmfix) — FCM 唤醒 stopped 应用的 LSPosed 方案。
 - [ReedGAOOO/FCMGuard-HyperOS](https://github.com/ReedGAOOO/FCMGuard-HyperOS) — `MILLET_NO_RESTRICT_APP` 看护思路。
 - [Howard20181/HyperOS_FCM_Live](https://github.com/Howard20181/HyperOS_FCM_Live) — HyperOS 4 FCM 广播/冻结链路研究。
+
+## 贡献者
+
+- **DeepSeek（AI）** — 代码修改、文档、发布（本仓库维护）
+- **1313mumu / AndroidHarness** — 上游 `gms-cn-fix` v1.0.0
+- 参考与致谢项目见 [CONTRIBUTORS.md](CONTRIBUTORS.md)
 
 ## License
 
