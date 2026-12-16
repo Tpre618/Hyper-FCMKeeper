@@ -1,0 +1,64 @@
+# 机制说明
+
+本文记录本模块处理的两条独立链路，以及为什么需要同时处理它们。
+
+## FCM 的两条路径
+
+```text
+Google 服务器 ── MCS 长连接 ──> GMS ── c2dm 广播 ──> 目标 App
+```
+
+### 1. GMS 侧
+
+- HyperOS 的 Greezer 可以冻结 `com.google.android.gms` 所在 uid；冻结后进程不能处理 socket/心跳。
+- `Settings.System.MILLET_NO_RESTRICT_APP` 缺少 GMS 时，Greezer 更容易冻结它。PowerKeeper 会重写该名单，所以需要持续看护。
+- 模块同时执行：
+  - `MILLET_NO_RESTRICT_APP` 补回 GMS
+  - `dumpsys greezer IM GMS disable` 关闭 GMS 专用限制
+  - `Settings.System.com.miui.game.allowlist` 补回 GMS（HyperOS 4 夜间冻结豁免）
+  - `deviceidle` 白名单和 standby bucket
+  - 开机立即 `GCM_RECONNECT`，之后按阈值兜底重连
+
+### 2. 目标 App 侧
+
+GMS 收到消息后，用 `com.google.android.c2dm.intent.RECEIVE` 广播交给目标 App。以下三层都可能阻止拉起：
+
+1. **Aurogon 广播控制**：`Settings.Global.aurogon_enable` 的 `broadcastctrl:true` 段需要包含 `包名/com.google.android.c2dm.intent.RECEIVE`。
+2. **小米自启动 AppOp**：`MIUIOP(10008)` 和 `MIUIOP(10053)` 需要为 `allow`。
+3. **stopped 状态**：被上滑清理或 force-stop 后包处于 `stopped=true`，FCM 广播不能拉起它；需要 `cmd package unstop --user 0 <pkg>`。
+
+模块的处理：
+
+- 开机时对 `WAKE_PACKAGES` 中的每个包写入 Aurogon 规则、AppOp，并执行一次 unstop。
+- 后台运行 `logcat -b events -s am_kill -v brief`，看到目标包被 `SwipeUpClean`/force-stop 杀掉时立即 unstop。
+- 由于 force-stop 一个本来就没有进程的 App 可能不产生 `am_kill` 事件，另有 `UNSTOP_FALLBACK_SEC`（默认 600 秒）低频兜底。
+- `cmd package unstop` 只清除 `stopped`，不会启动 App；真正的启动由 FCM 广播完成。
+
+## 为什么不能只做一层
+
+- 只保 GMS：目标 App 仍可能被 Aurogon、自启动检查或 `stopped` 拦住。
+- 只处理目标 App：GMS 被 Greezer 冻结后收不到消息。
+- 网络不可达 FCM 时，模块无法解决；本模块不提供代理/VPN。
+
+## 验证命令
+
+```sh
+su -c "sh /data/adb/modules/gms_cn_complete/tools/status.sh"
+su -c "settings get system MILLET_NO_RESTRICT_APP"
+su -c "settings get system com.miui.game.allowlist"
+su -c "settings get global aurogon_enable"
+su -c "cmd appops get org.telegram.messenger 10008"
+su -c "cmd appops get org.telegram.messenger 10053"
+su -c "dumpsys package org.telegram.messenger | grep -o stopped=[a-z]*"
+```
+
+FCM 诊断页：拨号 `*#*#426#*#*`，或 `adb shell am start -n com.google.android.gms/.gcm.GcmDiagnostics`。
+
+## 参考
+
+- [1313mumu/gms-cn-fix](https://github.com/1313mumu/gms-cn-fix)
+- [Kr328/HyperOSFCMFix](https://github.com/Kr328/HyperOSFCMFix) 及 [HOWTO.md](https://github.com/Kr328/HyperOSFCMFix/blob/main/docs/HOWTO.md)
+- [dingwen07/hyperos-fcm-fix](https://github.com/dingwen07/hyperos-fcm-fix)
+- [kooritea/fcmfix](https://github.com/kooritea/fcmfix)
+- [ReedGAOOO/FCMGuard-HyperOS](https://github.com/ReedGAOOO/FCMGuard-HyperOS)
+- [Howard20181/HyperOS_FCM_Live](https://github.com/Howard20181/HyperOS_FCM_Live)

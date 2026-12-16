@@ -1,0 +1,21 @@
+# 更新日志
+
+## v1.1.0
+
+- 基于 `1313mumu/gms-cn-fix` v1.0.0。
+- 修复 `gms_uid` 精确匹配，避免 `pm list packages -U` 子串匹配取到错误 uid。
+- 缓存 GMS uid（5 分钟刷新），FCM 连接检查从每 5 秒降到每 15 秒。
+- 开机立即尝试一次 FCM 重连，不必等 90 秒兜底。
+- 新增目标 App 唤醒：
+  - `WAKE_PACKAGES` 配置（默认 `org.telegram.messenger`）。
+  - 写入 Aurogon `c2dm` 广播规则。
+  - 设置小米自启动 AppOp 10008/10053 为 allow。
+  - 开机及 `am_kill` 事件后执行 `cmd package unstop`。
+  - `UNSTOP_FALLBACK_SEC=600` 低频兜底。
+- 默认关闭 `ENABLE_UNLOCK_CN`。
+- `status.sh` 增加目标 App 状态、FCM uid 精确显示、权限文件完整列表。
+- 模块作者改为 DeepSeek，简介精简为功能说明。
+
+## 上游 v1.0.0
+
+- 初始版本，详见 [1313mumu/gms-cn-fix](https://github.com/1313mumu/gms-cn-fix)。

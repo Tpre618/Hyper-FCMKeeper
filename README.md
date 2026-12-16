@@ -1,0 +1,123 @@
+# HyperOS GMS / FCM Keepalive
+
+国行 Xiaomi HyperOS 的 GMS 补全与 FCM 保活模块（Magisk / KernelSU / APatch）。
+
+[![License](https://img.shields.io/github/license/Tpre618/HyperOS-GMS-FCM-Keepalive)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/Tpre618/HyperOS-GMS-FCM-Keepalive)](https://github.com/Tpre618/HyperOS-GMS-FCM-Keepalive/releases)
+
+> 基于 [1313mumu/gms-cn-fix](https://github.com/1313mumu/gms-cn-fix) v1.0.0 修改。
+> 实测环境：Xiaomi 15（24129PN74C），HyperOS 4.0.4.0.XOCCNXM，Android 17，KernelSU。
+
+## 功能
+
+- **GMS 防冻结**：维护 `MILLET_NO_RESTRICT_APP`、关闭 Greezer 对 GMS 的专用限制、维护 HyperOS 4 的 `com.miui.game.allowlist`、补充 deviceidle 白名单。
+- **目标 App 唤醒**：为 `WAKE_PACKAGES` 中的 App 写入 Aurogon 的 `c2dm` 广播规则、设置小米自启动 AppOp（10008/10053）、清除 `stopped` 状态。
+- **事件驱动 unstop**：用 `logcat -b events -s am_kill` 监听目标 App 被上滑清理/force-stop，立即执行 `cmd package unstop`；另有 10 分钟低频兜底。
+- **FCM 重连**：开机立即尝试一次 `GCM_RECONNECT`，之后保留 90 秒兜底。
+- **可选特性解锁**：移除 `cn.google.services` / `services_updater` 声明（默认关闭，见下方隐私说明）。
+- **状态工具**：`tools/status.sh` 显示 GMS 冻结状态、FCM 连接、目标 App 的 stopped/AppOp/Aurogon 状态。
+
+## 实现原理
+
+FCM 有两条独立路径：
+
+```text
+Google 服务器 ── MCS 长连接 ──> GMS ── c2dm 广播 ──> 目标 App
+```
+
+- **GMS 侧**：HyperOS 的 Greezer 会冻结 GMS，冻结后 socket 不能收发消息；`MILLET_NO_RESTRICT_APP`、Greezer 限制、游戏允许名单和 deviceidle 白名单共同保 GMS。
+- **目标 App 侧**：GMS 收到消息后用 `com.google.android.c2dm.intent.RECEIVE` 广播交给目标 App。国行 HyperOS 的 Aurogon 广播控制、小米自启动检查、`stopped` 状态都可能阻止广播拉起 App。本模块分别处理这三层。
+- **模块不绕过网络封锁**：如果设备网络无法到达 Google 的 FCM 服务器，任何模块都无法让 FCM 工作；本模块只处理系统冻结/唤醒/停止状态。
+
+## 兼容性
+
+- 实测：Xiaomi 15（24129PN74C），HyperOS 4.0.4.0.XOCCNXM，Android 17，KernelSU。
+- 其它国行 HyperOS 3/4 机型理论上适用，但未逐台验证；命令缺失时脚本会跳过。
+- 不适用于非 HyperOS 系统。
+
+## 安装
+
+1. 从 [Releases](https://github.com/Tpre618/HyperOS-GMS-FCM-Keepalive/releases) 下载 `HyperOS-GMS-FCM-Keepalive.zip`。
+2. Magisk：模块 → 从本地安装 → 选择 zip → 重启。
+3. KernelSU / APatch：直接刷入 zip → 重启。
+
+模块 id 为 `gms_cn_complete`，可直接覆盖原版 `gms-cn-fix`。
+
+## 配置
+
+配置文件：`/data/adb/modules/gms_cn_complete/common/config.conf`。改完重启生效。
+
+```sh
+ENABLE_UNLOCK_CN=0        # 可选：放开 cn.google.services 特性（位置记录/Timeline）
+ENABLE_GREEZER=1          # 关闭 Greezer 对 GMS 的专用限制
+ENABLE_MILLET=1           # 维护 MILLET_NO_RESTRICT_APP
+ENABLE_GAME_ALLOWLIST=1   # 维护 com.miui.game.allowlist（HyperOS 4 夜间冻结豁免）
+ENABLE_DOZE=1             # deviceidle 白名单 + standby bucket
+ENABLE_RECONNECT=1        # FCM 长连接兜底重连
+POLL_SEC=5                # 主循环间隔
+RECONNECT_AFTER_SEC=90    # 连续无 FCM 连接多少秒触发重连
+WAKE_PACKAGES="org.telegram.messenger"  # 需要 FCM 唤醒的目标 App，空格分隔
+UNSTOP_FALLBACK_SEC=600   # am_kill 事件覆盖不到时的低频 unstop 兜底
+```
+
+### 关于 `ENABLE_UNLOCK_CN`
+
+默认 `0`。设为 `1` 会放开 Google 位置记录、地图时间线、Web 版 Play「我的设备」，同时也会把设备真实位置（在中国）上报给 Google，可能污染账号/出口 IP 的地理画像（俗称「IP 送中」）。只想要 FCM 保活时保持 `0` 即可。
+
+### 关于 `WAKE_PACKAGES`
+
+列出的每个包会在开机时：
+
+- 把 `MIUIOP(10008)`、`MIUIOP(10053)` 设为 `allow`
+- 在 `Settings.Global.aurogon_enable` 中写入 `包名/com.google.android.c2dm.intent.RECEIVE`
+- 执行一次 `cmd package unstop --user 0 <pkg>`
+
+之后如果该包被上滑清理（`SwipeUpClean`）或 force-stop，`am_kill` 监听会立即 unstop。`cmd package unstop` 只清除 `stopped` 标志，不会启动 App；真正的启动由 FCM 广播触发。
+
+## 验证
+
+```sh
+su -c "sh /data/adb/modules/gms_cn_complete/tools/status.sh"
+```
+
+FCM 诊断页：
+
+- 拨号盘输入 `*#*#426#*#*`
+- 或：`adb shell am start -n com.google.android.gms/.gcm.GcmDiagnostics`
+
+日志：`/data/adb/modules/gms_cn_complete/run.log`。
+
+## 卸载
+
+在 Magisk / KernelSU / APatch 中卸载模块并重启。`uninstall.sh` 会：
+
+- 从 `MILLET_NO_RESTRICT_APP` 和 `com.miui.game.allowlist` 中移除 GMS
+- 移除本模块写入的 Aurogon 段
+- 停止 `am_kill` 监听
+
+以下内容不会自动还原，需要手动处理：
+
+- `MIUIOP(10008/10053)` 自启动 AppOp
+- `deviceidle` 的 user 白名单条目
+- `standby bucket`
+
+## 已知限制
+
+- 仅 Xiaomi 15 / HyperOS 4.0.4.0 实测；其它 ROM 的命令/字段可能不同。
+- HyperOS 私有实现可能随系统更新变化；失效时需要重新确认 `MILLET_NO_RESTRICT_APP`、`aurogon_enable`、AppOp 10008/10053、`stopped` 等状态。
+- Aurogon 规则只覆盖 `c2dm` 广播路径，不覆盖 `startService` / `bindService` / Job 路径。
+- 目标 App 仍然需要合理的通知权限/电池设置；模块只处理 FCM 唤醒链路。
+- 网络无法到达 FCM 时，模块无法解决。
+
+## 致谢与引用
+
+- [1313mumu/gms-cn-fix](https://github.com/1313mumu/gms-cn-fix) — 上游项目，模块作者 AndroidHarness；本仓库在其 v1.0.0 基础上修改。
+- [Kr328/HyperOSFCMFix](https://github.com/Kr328/HyperOSFCMFix) — GMS 保活、Aurogon、自启动 AppOp、清除 stopped 的机制参考；[HOWTO.md](https://github.com/Kr328/HyperOSFCMFix/blob/main/docs/HOWTO.md) 对上下游链路有详细说明。
+- [dingwen07/hyperos-fcm-fix](https://github.com/dingwen07/hyperos-fcm-fix) — FCM 保活、自动 unstop、Aurogon/自启动/电池优化管理思路。
+- [kooritea/fcmfix](https://github.com/kooritea/fcmfix) — FCM 唤醒 stopped 应用的 LSPosed 方案。
+- [ReedGAOOO/FCMGuard-HyperOS](https://github.com/ReedGAOOO/FCMGuard-HyperOS) — `MILLET_NO_RESTRICT_APP` 看护思路。
+- [Howard20181/HyperOS_FCM_Live](https://github.com/Howard20181/HyperOS_FCM_Live) — HyperOS 4 FCM 广播/冻结链路研究。
+
+## License
+
+MIT，详见 [LICENSE](LICENSE)。
