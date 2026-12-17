@@ -35,11 +35,15 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
 }
 
 body {
   margin: 0;
+  width: 100%;
+  max-width: 100%;
   min-height: 100vh;
+  overflow-x: hidden;
   background: var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans SC', 'PingFang SC', sans-serif;
@@ -51,7 +55,9 @@ button, input { font: inherit; }
 
 .page {
   width: min(760px, 100%);
+  max-width: 100%;
   margin: 0 auto;
+  overflow-x: hidden;
   padding: calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
 }
 
@@ -245,12 +251,16 @@ code {
 
 .app-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  width: 100%;
+  min-width: 0;
 }
 
 .app-row {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
@@ -383,7 +393,10 @@ code {
 @media (max-width: 560px) {
   .status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero h1 { font-size: 21px; }
-  .app-list { grid-template-columns: 1fr; }
+}
+
+@media (min-width: 720px) {
+  .app-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 380px) {

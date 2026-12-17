@@ -3,14 +3,14 @@
 
 ui_print " "
 ui_print "*******************************"
-ui_print "  Hyper-FCMKeeper v1.2.0"
+ui_print "  Hyper-FCMKeeper v1.2.1"
 ui_print "*******************************"
 ui_print "机型：$(getprop ro.product.brand) $(getprop ro.product.model)"
 ui_print "ROM ：$(getprop ro.build.display.id)"
 ui_print " "
 
 # 脚本执行权限
-for f in post-fs-data.sh service.sh uninstall.sh action.sh; do
+for f in post-fs-data.sh service.sh uninstall.sh; do
   [ -f "$MODPATH/$f" ] && set_perm "$MODPATH/$f" 0 0 0755
 done
 [ -d "$MODPATH/tools" ] && set_perm_recursive "$MODPATH/tools" 0 0 0755 0755

@@ -56,6 +56,7 @@ Google 服务器 ── MCS 长连接 ──> GMS ── c2dm 广播 ──> 目
 - 保存会更新 `WAKE_PACKAGES`，并通过 `reload` 标记让服务在几秒内重新读取配置、应用 Aurogon/AppOp/unstop。
 - 只显示用户安装的应用；系统组件（GMS、Play Store、Find Device、IMS 等）默认排除。Gmail 安装后会自动出现。
 - 如果 SukiSU 的 `ksu.pm` / 图标接口不可用，列表会退化为包名，不影响选择。
+- 模块卡片只保留 WebUI“打开”按钮，不再显示执行按钮。
 - WebUI 需要 KernelSU / SukiSU 管理器支持；Magisk 没有原生 WebUI，可手动编辑 `config.conf`。
 - 全选会增加后台唤醒和耗电，请按需选择。
 
