@@ -16,15 +16,29 @@ check() {
 settings() {
   case "$3" in
     get) case "$5" in
-           MILLET_NO_RESTRICT_APP) echo "$MILLET_VAL" ;;
+           MILLET_NO_RESTRICT_APP)
+             if [ -n "${MILLET_EMPTY_ONCE_FILE:-}" ] && [ -f "$MILLET_EMPTY_ONCE_FILE" ]; then
+               rm -f "$MILLET_EMPTY_ONCE_FILE"
+               echo ""
+             else
+               echo "$MILLET_VAL"
+             fi ;;
            com.miui.game.allowlist) echo "$GAME_VAL" ;;
+           aurogon_enable) echo "$AUROGON_VAL" ;;
          esac ;;
     put) case "$5" in
            MILLET_NO_RESTRICT_APP) MILLET_VAL="$6" ;;
            com.miui.game.allowlist) GAME_VAL="$6" ;;
+           aurogon_enable) AUROGON_VAL="$6" ;;
+         esac ;;
+    delete) case "$5" in
+           aurogon_enable) AUROGON_VAL="" ;;
          esac ;;
   esac
 }
+
+MILLET_RETRY=0
+MILLET_RETRY_SLEEP=0
 
 echo "=== ensure_millet ==="
 MILLET_VAL="com.android.vending, com.example.testapp"; ensure_millet
@@ -35,6 +49,49 @@ MILLET_VAL="null"; ensure_millet
 check "null 视为空" "com.google.android.gms" "$MILLET_VAL"
 MILLET_VAL="com.android.vending, com.google.android.gms"; ensure_millet
 check "已存在不重复写" "com.android.vending, com.google.android.gms" "$MILLET_VAL"
+MILLET_FLAG=${TMPDIR:-/data/local/tmp}/gmscn_millet_empty_once
+: > "$MILLET_FLAG" 2>/dev/null
+if [ -f "$MILLET_FLAG" ]; then
+  MILLET_EMPTY_ONCE_FILE="$MILLET_FLAG"
+  MILLET_VAL="com.android.vending"; MILLET_RETRY=1; ensure_millet
+  check "首次空读后重试保留原列表" "com.android.vending, com.google.android.gms" "$MILLET_VAL"
+  rm -f "$MILLET_FLAG"
+  MILLET_EMPTY_ONCE_FILE=""
+else
+  echo "SKIP  无法创建临时标记文件"
+fi
+MILLET_RETRY=0
+
+echo "=== ensure_aurogon ==="
+WAKE_PACKAGES="org.telegram.messenger"
+AUROGON_VAL=""
+ensure_aurogon
+check "空值写入规则" "broadcastctrl:true#gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__#org.telegram.messenger/com.google.android.c2dm.intent.RECEIVE" "$AUROGON_VAL"
+ensure_aurogon
+check "已是最新不重复写" "broadcastctrl:true#gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__#org.telegram.messenger/com.google.android.c2dm.intent.RECEIVE" "$AUROGON_VAL"
+WAKE_PACKAGES="org.telegram.messenger com.google.android.youtube"
+ensure_aurogon
+check "更新目标列表" "broadcastctrl:true#gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__#org.telegram.messenger/com.google.android.c2dm.intent.RECEIVE#com.google.android.youtube/com.google.android.c2dm.intent.RECEIVE" "$AUROGON_VAL"
+WAKE_PACKAGES="org.telegram.messenger"
+AUROGON_VAL="broadcastctrl:false"
+ensure_aurogon
+check "尊重 broadcastctrl:false" "broadcastctrl:false" "$AUROGON_VAL"
+AUROGON_VAL="broadcastctrl:true#gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__#old.pkg/com.google.android.c2dm.intent.RECEIVE"
+ensure_aurogon
+check "替换本模块旧规则" "broadcastctrl:true#gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__#org.telegram.messenger/com.google.android.c2dm.intent.RECEIVE" "$AUROGON_VAL"
+AUROGON_VAL="other:true;broadcastctrl:true#gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__#org.telegram.messenger/com.google.android.c2dm.intent.RECEIVE"
+ensure_aurogon
+check "保留其它段" "other:true;broadcastctrl:true#gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__#org.telegram.messenger/com.google.android.c2dm.intent.RECEIVE" "$AUROGON_VAL"
+AUROGON_VAL="broadcastctrl:false;broadcastctrl:true"
+ensure_aurogon
+check "末段 true 时允许写入" "broadcastctrl:false;broadcastctrl:true;broadcastctrl:true#gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__#org.telegram.messenger/com.google.android.c2dm.intent.RECEIVE" "$AUROGON_VAL"
+WAKE_PACKAGES=""
+AUROGON_VAL="other:true;broadcastctrl:true#gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__#org.telegram.messenger/com.google.android.c2dm.intent.RECEIVE"
+ensure_aurogon
+check "WAKE_PACKAGES 为空时移除本模块段" "other:true" "$AUROGON_VAL"
+AUROGON_VAL="broadcastctrl:true#gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__#org.telegram.messenger/com.google.android.c2dm.intent.RECEIVE"
+ensure_aurogon
+check "仅剩本模块段时删除设置" "" "$AUROGON_VAL"
 
 echo "=== ensure_game（夜间豁免）==="
 GAME_VAL=""; ensure_game

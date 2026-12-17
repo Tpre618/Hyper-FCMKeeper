@@ -1,5 +1,12 @@
 # 更新日志
 
+## v1.2.2
+
+- `ensure_millet` 读取 `MILLET_NO_RESTRICT_APP` 为空时重试，避免 PowerKeeper 重写瞬间覆盖其它“无限制”应用。
+- `ensure_aurogon` 尊重已有的 `broadcastctrl:false`，不再追加 `broadcastctrl:true` 覆盖云端关闭开关。
+- `selftest.sh` 增加 Aurogon 规则合并、`broadcastctrl:false`、MILLET 空读重试测试。
+- 模块更新时保留旧的 `config.conf` 用户配置（WebUI 选择的 `WAKE_PACKAGES` 等）。
+
 ## v1.2.1
 
 - 删除 `action.sh`，模块卡片只保留 WebUI“打开”按钮。

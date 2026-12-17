@@ -15,6 +15,14 @@ sput() { settings --user 0 put system "$1" "$2" >/dev/null 2>&1; }
 ensure_millet() {
   cur=$(sget "$MILLET_KEY")
   [ "$cur" = "null" ] && cur=""
+  # PowerKeeper 重写列表时可能瞬时读到空值；重试几次，避免把其它条目覆盖掉
+  retry=0
+  while [ -z "$cur" ] && [ "$retry" -lt "${MILLET_RETRY:-3}" ]; do
+    sleep "${MILLET_RETRY_SLEEP:-1}"
+    cur=$(sget "$MILLET_KEY")
+    [ "$cur" = "null" ] && cur=""
+    retry=$((retry + 1))
+  done
   case ",$(echo "$cur" | tr -d ' ')," in
     *",$GMS,"*) return 0 ;;
   esac
@@ -106,6 +114,38 @@ ensure_aurogon() {
     fi
     return 0
   fi
+
+  # 系统/云端若下发 broadcastctrl:false，不要追加 true 把它覆盖掉
+  bctrl=1
+  if [ -n "$base" ]; then
+    old_ifs=$IFS
+    IFS=';'
+    for sec in $base; do
+      IFS=$old_ifs
+      case "$sec" in
+        *broadcastctrl:*)
+          hdr=${sec%%#*}
+          case "$hdr" in
+            *true*) bctrl=1 ;;
+            *false*) bctrl=0 ;;
+          esac
+          ;;
+      esac
+    done
+    IFS=$old_ifs
+  fi
+  if [ "$bctrl" = "0" ]; then
+    if [ "$base" != "$cur" ]; then
+      if [ -z "$base" ]; then
+        settings --user 0 delete global aurogon_enable >/dev/null 2>&1
+      else
+        settings --user 0 put global aurogon_enable "$base" >/dev/null 2>&1
+      fi
+      log "Aurogon: 检测到 broadcastctrl:false，已移除本模块规则"
+    fi
+    return 0
+  fi
+
   tokens="gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__"
   for p in $WAKE_PACKAGES; do
     tokens="$tokens#$p/com.google.android.c2dm.intent.RECEIVE"

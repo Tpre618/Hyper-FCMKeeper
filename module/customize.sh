@@ -3,7 +3,7 @@
 
 ui_print " "
 ui_print "*******************************"
-ui_print "  Hyper-FCMKeeper v1.2.1"
+ui_print "  Hyper-FCMKeeper v1.2.2"
 ui_print "*******************************"
 ui_print "机型：$(getprop ro.product.brand) $(getprop ro.product.model)"
 ui_print "ROM ：$(getprop ro.build.display.id)"
@@ -41,6 +41,24 @@ if [ -f "$MODPATH/common/config.conf" ]; then
   else
     ui_print "特性解锁：关闭（保留国行限制，位置不上报）"
   fi
+fi
+
+# 更新时保留旧模块的用户配置（WebUI 选择的 WAKE_PACKAGES、功能开关等）
+OLD_CONF=/data/adb/modules/gms_cn_complete/common/config.conf
+if [ -f "$OLD_CONF" ] && [ -f "$MODPATH/common/config.conf" ]; then
+  while IFS= read -r line; do
+    case "$line" in
+      [A-Z]*=*)
+        key=${line%%=*}
+        if grep -q "^$key=" "$MODPATH/common/config.conf"; then
+          sed -i "s|^$key=.*|$line|" "$MODPATH/common/config.conf"
+        else
+          printf '%s\n' "$line" >> "$MODPATH/common/config.conf"
+        fi
+        ;;
+    esac
+  done < "$OLD_CONF"
+  ui_print "已保留原有配置"
 fi
 
 ui_print " "
