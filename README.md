@@ -61,7 +61,7 @@ Google 服务器 ── MCS 长连接 ──> GMS ── c2dm 广播 ──> 目
 
 ## 配置
 
-配置文件：`/data/adb/modules/gms_cn_complete/common/config.conf`。改完重启生效。
+配置文件：`/data/adb/modules/gms_cn_complete/common/config.conf`。手动修改后重启生效；WebUI 保存会自动应用。
 
 ```sh
 ENABLE_UNLOCK_CN=0        # 可选：放开 cn.google.services 特性（位置记录/Timeline）
