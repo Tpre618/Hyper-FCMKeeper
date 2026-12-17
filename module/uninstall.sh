@@ -26,6 +26,7 @@ if [ -f "$MODDIR/unstop.pid" ]; then
   kill "$(cat "$MODDIR/unstop.pid")" 2>/dev/null
   rm -f "$MODDIR/unstop.pid"
 fi
+pkill -f 'logcat -b events -s am_kill -v brief' 2>/dev/null
 
 # 移除本模块写入的 Aurogon 段（保留其它模块/系统写入的段）
 a=$(settings --user 0 get global aurogon_enable 2>/dev/null)

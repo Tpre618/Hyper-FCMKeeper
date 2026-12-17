@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Hyper-FCMKeeper</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <div class="hero-brand">
+        <div class="logo">HF</div>
+        <div class="hero-text">
+          <h1>Hyper-FCMKeeper</h1>
+          <p>选择需要通过 FCM 唤醒的应用</p>
+        </div>
+      </div>
+      <span class="version" id="version">v—</span>
+    </header>
+
+    <section class="status-grid">
+      <div class="status-card"><span>模块服务</span><strong id="svc">—</strong></div>
+      <div class="status-card"><span>FCM 连接</span><strong id="fcm">—</strong></div>
+      <div class="status-card"><span>GMS UID</span><strong id="uid">—</strong></div>
+      <div class="status-card"><span>已选择</span><strong id="wakeCount">—</strong></div>
+    </section>
+
+    <section class="notice">
+      <strong>说明</strong>
+      <p>保存后会写入 <code>WAKE_PACKAGES</code>，并立即应用 Aurogon、自启动 AppOp 与 unstop。只列出用户安装的 FCM 应用；系统组件默认排除。</p>
+    </section>
+
+    <section class="toolbar">
+      <div class="search-wrap">
+        <span class="search-icon">⌕</span>
+        <input id="search" type="search" placeholder="搜索应用名或包名" autocomplete="off">
+      </div>
+      <button id="refresh" class="btn ghost" type="button">刷新</button>
+    </section>
+
+    <div class="list-head">
+      <span>FCM 应用</span>
+      <span id="selInfo" class="muted">已选 0 / 0</span>
+    </div>
+
+    <section id="appList" class="app-list" aria-live="polite"></section>
+    <div id="empty" class="empty" hidden></div>
+
+    <footer class="savebar">
+      <button id="selectAll" class="btn ghost" type="button">全选</button>
+      <button id="clearAll" class="btn ghost" type="button">清空</button>
+      <button id="save" class="btn primary" type="button">保存并应用</button>
+    </footer>
+  </main>
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>

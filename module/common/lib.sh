@@ -93,10 +93,19 @@ thaw_and_reconnect() {
 
 # 把 WAKE_PACKAGES 里的包加入 Aurogon 的 c2dm 广播白名单，并保留其它段
 ensure_aurogon() {
-  [ -z "$WAKE_PACKAGES" ] && return 0
   cur=$(settings --user 0 get global aurogon_enable 2>/dev/null)
   [ "$cur" = "null" ] && cur=""
   base=$(echo "$cur" | tr ';' '\n' | grep -v 'gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__' | paste -sd';' - 2>/dev/null)
+  if [ -z "$WAKE_PACKAGES" ]; then
+    if [ -z "$base" ]; then
+      if [ -n "$cur" ]; then
+        settings --user 0 delete global aurogon_enable >/dev/null 2>&1 && log "Aurogon: 已移除目标 App 规则"
+      fi
+    elif [ "$base" != "$cur" ]; then
+      settings --user 0 put global aurogon_enable "$base" >/dev/null 2>&1 && log "Aurogon: 已移除目标 App 规则"
+    fi
+    return 0
+  fi
   tokens="gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__"
   for p in $WAKE_PACKAGES; do
     tokens="$tokens#$p/com.google.android.c2dm.intent.RECEIVE"
@@ -137,7 +146,7 @@ start_unstop_monitor() {
   (
     while true; do
       logcat -b events -s am_kill -v brief 2>/dev/null | while read -r line; do
-        for p in $WAKE_PACKAGES; do
+        for p in $(cat "$MODDIR/wake.list" 2>/dev/null); do
           case "$line" in
             *",$p,"*)
               sleep 1
@@ -152,4 +161,11 @@ start_unstop_monitor() {
   ) &
   echo $! > "$PIDF"
   log "已启动 am_kill 监听（事件驱动 unstop）"
+}
+stop_unstop_monitor() {
+  if [ -f "$MODDIR/unstop.pid" ]; then
+    kill "$(cat "$MODDIR/unstop.pid")" 2>/dev/null
+    rm -f "$MODDIR/unstop.pid"
+  fi
+  pkill -f 'logcat -b events -s am_kill -v brief' 2>/dev/null
 }

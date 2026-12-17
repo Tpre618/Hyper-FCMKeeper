@@ -1,5 +1,14 @@
 # 更新日志
 
+## v1.2.0
+
+- 新增 SukiSU / KernelSU 模块 WebUI。
+- WebUI 自动检测用户安装的 FCM 应用，支持搜索、全选/清空、勾选并保存。
+- 保存后写入 `WAKE_PACKAGES`，通过 reload 标记让服务重新读取配置并立即应用 Aurogon、AppOp、unstop。
+- 新增 `tools/webui.sh` 后端（status / apply）。
+- `am_kill` 监听改为读取 `wake.list`，支持 WebUI 动态更新目标列表。
+- 取消勾选的应用会恢复 AppOp 为 `ignore`。
+
 ## v1.1.1
 
 - 模块显示名改为 `Hyper-FCMKeeper`，与仓库名一致。

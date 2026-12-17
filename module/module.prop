@@ -1,7 +1,7 @@
 id=gms_cn_complete
 name=Hyper-FCMKeeper
-version=v1.1.1
-versionCode=11001
+version=v1.2.0
+versionCode=12000
 author=DeepSeek
 description=国行 GMS 补全 / FCM 保活：GMS 防冻结、目标 App 唤醒、断线重连。
 updateJson=https://raw.githubusercontent.com/Tpre618/Hyper-FCMKeeper/main/update.json

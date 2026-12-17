@@ -3,7 +3,7 @@
 
 ui_print " "
 ui_print "*******************************"
-ui_print "  Hyper-FCMKeeper v1.1.1"
+ui_print "  Hyper-FCMKeeper v1.2.0"
 ui_print "*******************************"
 ui_print "机型：$(getprop ro.product.brand) $(getprop ro.product.model)"
 ui_print "ROM ：$(getprop ro.build.display.id)"

@@ -9,7 +9,7 @@
 [![Release](https://img.shields.io/github/v/release/Tpre618/Hyper-FCMKeeper)](https://github.com/Tpre618/Hyper-FCMKeeper/releases)
 
 > 基于 [1313mumu/gms-cn-fix](https://github.com/1313mumu/gms-cn-fix) v1.0.0 修改。
-> 实测环境：Xiaomi 15（24129PN74C），HyperOS 4.0.4.0.XOCCNXM，Android 17，KernelSU。
+> 实测环境：Xiaomi 15（24129PN74C），HyperOS 4.0.4.0.XOCCNXM，Android 17，KernelSU（SukiSU Ultra v4.1.3）。
 
 ## 功能
 
@@ -18,6 +18,7 @@
 - **事件驱动 unstop**：用 `logcat -b events -s am_kill` 监听目标 App 被上滑清理/force-stop，立即执行 `cmd package unstop`；另有 10 分钟低频兜底。
 - **FCM 重连**：开机立即尝试一次 `GCM_RECONNECT`，之后保留 90 秒兜底。
 - **可选特性解锁**：移除 `cn.google.services` / `services_updater` 声明（默认关闭，见下方隐私说明）。
+- **WebUI**：在 SukiSU / KernelSU 模块页打开，自动检测用户安装的 FCM 应用，勾选后保存并立即应用。
 - **状态工具**：`tools/status.sh` 显示 GMS 冻结状态、FCM 连接、目标 App 的 stopped/AppOp/Aurogon 状态。
 
 ## 实现原理
@@ -34,7 +35,7 @@ Google 服务器 ── MCS 长连接 ──> GMS ── c2dm 广播 ──> 目
 
 ## 兼容性
 
-- 实测：Xiaomi 15（24129PN74C），HyperOS 4.0.4.0.XOCCNXM，Android 17，KernelSU。
+- 实测：Xiaomi 15（24129PN74C），HyperOS 4.0.4.0.XOCCNXM，Android 17，KernelSU（SukiSU Ultra v4.1.3）。
 - 其它国行 HyperOS 3/4 机型理论上适用，但未逐台验证；命令缺失时脚本会跳过。
 - 不适用于非 HyperOS 系统。
 
@@ -45,6 +46,18 @@ Google 服务器 ── MCS 长连接 ──> GMS ── c2dm 广播 ──> 目
 3. KernelSU / APatch：直接刷入 zip → 重启。
 
 模块 id 为 `gms_cn_complete`，可直接覆盖原版 `gms-cn-fix`。
+
+## WebUI
+
+在 SukiSU / KernelSU 的模块页点击 **WebUI** 打开。
+
+- 自动检测用户安装的、声明 `com.google.android.c2dm.intent.RECEIVE` 的 FCM 应用。
+- 勾选需要“无后台也能收推送”的应用，点击“保存并应用”。
+- 保存会更新 `WAKE_PACKAGES`，并通过 `reload` 标记让服务在几秒内重新读取配置、应用 Aurogon/AppOp/unstop。
+- 只显示用户安装的应用；系统组件（GMS、Play Store、Find Device、IMS 等）默认排除。Gmail 安装后会自动出现。
+- 如果 SukiSU 的 `ksu.pm` / 图标接口不可用，列表会退化为包名，不影响选择。
+- WebUI 需要 KernelSU / SukiSU 管理器支持；Magisk 没有原生 WebUI，可手动编辑 `config.conf`。
+- 全选会增加后台唤醒和耗电，请按需选择。
 
 ## 配置
 
@@ -59,7 +72,7 @@ ENABLE_DOZE=1             # deviceidle 白名单 + standby bucket
 ENABLE_RECONNECT=1        # FCM 长连接兜底重连
 POLL_SEC=5                # 主循环间隔
 RECONNECT_AFTER_SEC=90    # 连续无 FCM 连接多少秒触发重连
-WAKE_PACKAGES="org.telegram.messenger"  # 需要 FCM 唤醒的目标 App，空格分隔
+WAKE_PACKAGES="org.telegram.messenger"  # WebUI 管理；需要 FCM 唤醒的目标 App，空格分隔
 UNSTOP_FALLBACK_SEC=600   # am_kill 事件覆盖不到时的低频 unstop 兜底
 ```
 

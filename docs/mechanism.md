@@ -40,6 +40,16 @@ GMS 收到消息后，用 `com.google.android.c2dm.intent.RECEIVE` 广播交给�
 - 只处理目标 App：GMS 被 Greezer 冻结后收不到消息。
 - 网络不可达 FCM 时，模块无法解决；本模块不提供代理/VPN。
 
+## WebUI
+
+模块在 `webroot/` 提供 SukiSU / KernelSU 的模块 WebUI：
+
+- 通过 `cmd package query-receivers --brief -a com.google.android.c2dm.intent.RECEIVE` 检测声明 c2dm receiver 的包。
+- 与 `pm list packages -3`（或 `ksu.pm().listPackages('user')`）取交集，只显示用户安装的 FCM 应用。
+- 使用 `ksu.pm().getPackagesInfo()` 获取应用名称，`ksu://icon/<pkg>` 获取图标；接口不可用时退化为包名。
+- 勾选结果保存到 `WAKE_PACKAGES`，后端 `tools/webui.sh` 写入配置、立即应用 AppOp/Aurogon/unstop，并写入 `reload` 标记。
+- 服务主循环检测 `reload` 后重新读取配置；`am_kill` 监听从 `wake.list` 动态读取目标包。
+
 ## 验证命令
 
 ```sh

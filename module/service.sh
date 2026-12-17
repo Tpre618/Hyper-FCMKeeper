@@ -39,9 +39,10 @@ log "启动：POLL=${POLL_SEC}s ROM=$(getprop ro.build.display.id) WAKE=${WAKE_P
 [ "$ENABLE_DOZE" = "1" ] && ensure_doze
 [ "$ENABLE_MILLET" = "1" ] && ensure_millet
 [ "$ENABLE_GAME_ALLOWLIST" = "1" ] && ensure_game
-[ -n "$WAKE_PACKAGES" ] && ensure_wake_permissions
-[ -n "$WAKE_PACKAGES" ] && unstop_wake_packages
-[ -n "$WAKE_PACKAGES" ] && start_unstop_monitor
+ensure_wake_permissions
+unstop_wake_packages
+echo "$WAKE_PACKAGES" > "$MODDIR/wake.list"
+if [ -n "$WAKE_PACKAGES" ]; then start_unstop_monitor; else stop_unstop_monitor; fi
 unstop_ts=$(date +%s)
 
 # ---------- 主循环 ----------
@@ -66,6 +67,17 @@ fi
 while true; do
   now=$(date +%s)
 
+  # WebUI 保存后通过 reload 标记让服务重新读取配置
+  if [ -f "$MODDIR/reload" ]; then
+    rm -f "$MODDIR/reload"
+    . "$MODDIR/common/config.conf" 2>/dev/null
+    echo "$WAKE_PACKAGES" > "$MODDIR/wake.list"
+    log "配置已重新加载：WAKE=${WAKE_PACKAGES:-无}"
+    ensure_wake_permissions
+    unstop_wake_packages
+    if [ -n "$WAKE_PACKAGES" ]; then start_unstop_monitor; else stop_unstop_monitor; fi
+  fi
+
   [ "$ENABLE_MILLET" = "1" ] && ensure_millet
   [ "$ENABLE_GAME_ALLOWLIST" = "1" ] && ensure_game
 
@@ -75,9 +87,9 @@ while true; do
   fi
 
   # 每 5 分钟对账目标 App 的 AppOp/Aurogon；am_kill 监听存活检查也在这里
-  if [ -n "$WAKE_PACKAGES" ] && [ $((cnt % 60)) -eq 0 ]; then
+  if [ $((cnt % 60)) -eq 0 ]; then
     ensure_wake_permissions
-    start_unstop_monitor
+    if [ -n "$WAKE_PACKAGES" ]; then start_unstop_monitor; fi
   fi
 
   # 低频兜底：force-stop 一个本来就没进程的 App 不会产生 am_kill 事件
