@@ -40,7 +40,8 @@ while IFS= read -r raw; do
   f=${raw#./}
   # 拒绝换行以外的控制字符，避免破坏 zip 头（当前模块文件名均为 ASCII）
   size=$(wc -c < "$f" | tr -d ' \r\n')
-  # CRC32 = gzip 尾部 8 字节的前 4 字节（小端）
+  # CRC32 = gzip 尾部 8 字节的前 4 字节（小端），此处需要按空格分词
+  # shellcheck disable=SC2046
   set -- $(gzip -c "$f" | tail -c 8 | od -An -tu1 | tr -s ' \n' '  ')
   crc=$(( $1 + $2 * 256 + $3 * 65536 + $4 * 16777216 ))
   nlen=${#f}
