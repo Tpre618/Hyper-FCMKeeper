@@ -2,10 +2,10 @@
 # 模块自测（root 或普通 shell 都能跑，不写系统）
 # 用法：sh /data/adb/modules/gms_cn_complete/tools/selftest.sh
 
+# shellcheck disable=SC2034 # 测试变量供 source 进来的 lib.sh 全局读取
 MODDIR=$(cd "${0%/*}/.." && pwd)
 . "$MODDIR/common/lib.sh"
 log() { echo "   [log] $*"; }
-GMS=com.google.android.gms
 
 pass=0; fail=0
 check() {
@@ -33,7 +33,7 @@ settings() {
          esac ;;
     delete) case "$5" in
            aurogon_enable) AUROGON_VAL="" ;;
-           *) unset_="$5" ;;
+           *) ;;
          esac ;;
   esac
 }
