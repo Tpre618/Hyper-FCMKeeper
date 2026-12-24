@@ -19,16 +19,16 @@ on_term() {
 }
 trap on_term TERM INT
 
-START_TS=$(date '+%m-%d %H:%M:%S')
+START_TS=$(date '+%m%d%H%M%S')
 last_line=""
 
 while [ "$STOP" = "0" ]; do
-  START_TS=$(date '+%m-%d %H:%M:%S')
-  # -T 1：从缓冲区末尾开始持续跟随；awk 再按启动时间过滤，避免历史事件回放
+  START_TS=$(date '+%m%d%H%M%S')
+  # -T 1：从缓冲区末尾开始持续跟随；再按启动时间过滤，避免历史事件回放
   logcat -b events -s am_kill -v brief -T 1 2>/dev/null | while IFS= read -r line; do
-    ts=$(echo "$line" | cut -d' ' -f1-2)
+    ts=$(echo "$line" | cut -d' ' -f1-2 | tr -d ' :-')
     case "$ts" in
-      [0-9][0-9]-[0-9][0-9]' '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]) [ "$ts" \< "$START_TS" ] && continue ;;
+      [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) [ "$ts" -lt "$START_TS" ] && continue ;;
     esac
     # 同一行不重复处理
     [ "$line" = "$last_line" ] && continue
