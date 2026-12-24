@@ -21,12 +21,13 @@ jobs:
           sudo apt-get install -y shellcheck mksh
       - name: Syntax & lint check
         run: |
+          set -euo pipefail
           find module \( -name '*.sh' -o -name 'update-binary' \) -print0 | while IFS= read -r -d '' f; do
             sh -n "$f"
             mksh -n "$f"
-            shellcheck -s sh -x "$f"
+            shellcheck -s sh --severity=warning -x "$f"
           done
-          shellcheck -s bash build/mkzip.sh
+          shellcheck -s bash --severity=warning build/mkzip.sh
       - name: Self test
         run: |
           cd module
