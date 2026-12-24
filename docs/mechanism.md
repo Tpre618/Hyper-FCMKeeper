@@ -23,14 +23,15 @@ Google 服务器 ── MCS 长连接 ──> GMS ── c2dm 广播 ──> 目
 
 GMS 收到消息后，用 `com.google.android.c2dm.intent.RECEIVE` 广播交给目标 App。以下三层都可能阻止拉起：
 
-1. **Aurogon 广播控制**：`Settings.Global.aurogon_enable` 的 `broadcastctrl:true` 段需要包含 `包名/com.google.android.c2dm.intent.RECEIVE`。
+1. **Aurogon 广播控制**：`Settings.Global.aurogon_enable` 的有效 `broadcastctrl:true` 段需要包含 `包名/com.google.android.c2dm.intent.RECEIVE`。
 2. **小米自启动 AppOp**：`MIUIOP(10008)` 和 `MIUIOP(10053)` 需要为 `allow`。
 3. **stopped 状态**：被上滑清理或 force-stop 后包处于 `stopped=true`，FCM 广播不能拉起它；需要 `cmd package unstop --user 0 <pkg>`。
 
 模块的处理：
 
-- 开机时对 `WAKE_PACKAGES` 中的每个包写入 Aurogon 规则、AppOp，并执行一次 unstop。
-- 后台运行 `logcat -b events -s am_kill -v brief`，看到目标包被 `SwipeUpClean`/force-stop 杀掉时立即 unstop。
+- 开机时对 `WAKE_PACKAGES` 中的每个包写入 Aurogon 托管段、AppOp，并执行一次 unstop。
+- Aurogon 写入遵循托管段协议：模块段首 token 后带有本模块专属归属标记（与上游 `dingwen07/hyperos-fcm-fix` 的 `AurogonConfig` 一致），更新时只替换该托管段，不覆盖云端或其它应用的 `broadcastctrl:` 段；当云端有效开关为 `broadcastctrl:false` 时不追加模块段。若云端段已对目标包放行 c2dm 或 `ALL`，不重复写入；同包已有其它 action 时用逗号拼接。
+- 后台运行独立监听脚本 `tools/unstop_monitor.sh`（`logcat -b events -s am_kill -v brief -T 1`），只从当前时刻读取新事件并按启动时间戳过滤，避免回放历史 `am_kill`；收到目标包被杀事件后异步 unstop，不阻塞日志流读取。退出时按 PID 与 cmdline 精确清理本模块进程，不全局 `pkill`。
 - 由于 force-stop 一个本来就没有进程的 App 可能不产生 `am_kill` 事件，另有 `UNSTOP_FALLBACK_SEC`（默认 600 秒）低频兜底。
 - `cmd package unstop` 只清除 `stopped`，不会启动 App；真正的启动由 FCM 广播完成。
 
@@ -47,8 +48,8 @@ GMS 收到消息后，用 `com.google.android.c2dm.intent.RECEIVE` 广播交给�
 - 通过 `cmd package query-receivers --brief -a com.google.android.c2dm.intent.RECEIVE` 检测声明 c2dm receiver 的包。
 - 与 `pm list packages -3`（或 `ksu.pm().listPackages('user')`）取交集，只显示用户安装的 FCM 应用。
 - 使用 `ksu.pm().getPackagesInfo()` 获取应用名称，`ksu://icon/<pkg>` 获取图标；接口不可用时退化为包名。
-- 勾选结果保存到 `WAKE_PACKAGES`，后端 `tools/webui.sh` 写入配置、立即应用 AppOp/Aurogon/unstop，并写入 `reload` 标记。
-- 服务主循环检测 `reload` 后重新读取配置；`am_kill` 监听从 `wake.list` 动态读取目标包。
+- 勾选结果保存到 `WAKE_PACKAGES`，后端 `tools/webui.sh` 原子写入配置、立即应用 AppOp/Aurogon/unstop，并写入 `reload` 标记；取消勾选的包恢复 AppOp 为 `default`（不强行改为 `ignore`）。
+- 服务主循环检测 `reload` 后调用 `load_config` 重新读取并校验数值/包名；`am_kill` 监听从 `wake.list` 动态读取目标包。
 
 ## 验证命令
 

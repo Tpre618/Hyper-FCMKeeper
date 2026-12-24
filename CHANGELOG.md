@@ -1,5 +1,17 @@
 # 更新日志
 
+## v1.2.3
+
+- **Aurogon 规则对齐上游托管段协议**：只替换本模块归属标记所在的托管段，不再碰云端/其它应用的 `broadcastctrl` 段；按最后一个 `true/false` 开关判断并尊重 `broadcastctrl:false`；同包已有其它 action 用逗号拼接，云端已放行则不重复写入；卸载/清空只清理本模块托管段。
+- **配置健壮性**：抽出 `load_config`，开机与 `reload` 热加载都会校验 `POLL_SEC` / `RECONNECT_AFTER_SEC` / `UNSTOP_FALLBACK_SEC` 和开关值、过滤非法包名；重连间隔改为按真实离线秒数计算，不再受 `POLL_SEC` 大小干扰。
+- **PID 与进程清理修复**：`post-fs-data.sh` 开机清理旧 PID 文件；服务与监听存活判断核对 `/proc/<pid>/cmdline`，防止重启后 PID 被其它进程占用导致误判退出；退出只清理本模块自己的 PID 文件。
+- **am_kill 监听独立为 `tools/unstop_monitor.sh`**：使用 `-T 1` 并按启动时间戳过滤历史事件，避免启动时回放旧 `am_kill`；`unstop` 后台异步执行不阻塞读取；停止时按 PID/cmdline 精确清理，不再全局 `pkill -f`。
+- **特性解锁 XML 安全性**：改用 `awk` 按完整标签块剔除限制声明（支持跨行标签），写入后强制校验根节点闭合、无残留限制字符串，不通过则不挂载。
+- **卸载与取消勾选清理**：`uninstall.sh` 额外还原 AppOp 为 `default`、移除 doze 白名单，游戏名单为空时删除该 key 并保留尾下划线格式；WebUI 取消勾选改为恢复 `default` 而非强制 `ignore`。
+- **WebUI 体验与健壮性**：`KSU.exec` 增加 30 秒超时避免按钮永久卡死；应用名兜底 `label`/`name`；`pm` 兜底失败不再误报为空列表；搜索时按钮显示「全选搜索结果」；锁定 WebUI 固定显示比例（禁双指捏合/双击缩放 + touch-action + text-size-adjust 固定）；提高暗色模式主按钮对比度。
+- **打包与安装器**：`mkzip.sh` 改用 `#!/usr/bin/env bash`、`update-binary` 可执行权限、UTF-8 标志与 Unix version-made-by、临时索引放系统临时目录并自动清理；非 Magisk 兜底安装器优先复用官方 `install_module`，兜底路径支持旧配置合并与失败回滚；`customize.sh` 版本号与限制文件列表统一从 `module.prop` / `lib.sh` 读取。
+- **CI 与发版**：新增 shellcheck、mksh 语法检查与 `mksh` 自测、版本一致性校验、zip 权限与 CRLF 校验；推送 `v*` tag 自动创建 GitHub Release 并上传 zip，使 `update.json` 在线更新可用。
+
 ## v1.2.2
 
 - `ensure_millet` 读取 `MILLET_NO_RESTRICT_APP` 为空时重试，避免 PowerKeeper 重写瞬间覆盖其它“无限制”应用。

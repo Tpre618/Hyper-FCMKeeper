@@ -1,40 +1,45 @@
 #!/system/bin/sh
-# 卸载时清理：只移除本模块自己加进去的 GMS 条目，保留你自己设过的其它条目。
-# （特性解锁用的 bind mount 由 root 管理器在卸载重启后自动消失）
+# 卸载时清理：只移除本模块写入的配置，保留用户/其它模块设置。
 
 MODDIR=${0%/*}
-GMS=com.google.android.gms
+. "$MODDIR/common/lib.sh"
 
-cur=$(settings --user 0 get system MILLET_NO_RESTRICT_APP 2>/dev/null)
+# 停止 am_kill 监听（按 cmdline 匹配本模块脚本，避免残留子进程）
+stop_unstop_monitor
+
+load_config "$MODDIR/common/config.conf"
+
+# 清理本模块维护的 GMS 条目（MILLET / 游戏名单）
+cur=$(sget "$MILLET_KEY")
 if [ -n "$cur" ] && [ "$cur" != "null" ]; then
   new=$(echo "$cur" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v -x "$GMS" | paste -s -d, - 2>/dev/null)
   if [ -z "$new" ]; then
-    settings --user 0 delete system MILLET_NO_RESTRICT_APP 2>/dev/null
+    settings --user 0 delete system "$MILLET_KEY" >/dev/null 2>&1
   else
-    settings --user 0 put system MILLET_NO_RESTRICT_APP "$new" 2>/dev/null
+    settings --user 0 put system "$MILLET_KEY" "$new" >/dev/null 2>&1
   fi
 fi
 
-g=$(settings --user 0 get system com.miui.game.allowlist 2>/dev/null)
+g=$(sget "$GAME_KEY")
 if [ -n "$g" ] && [ "$g" != "null" ]; then
-  new=$(echo "$g" | tr '_' '\n' | grep -v -x "$GMS" | paste -s -d_ - 2>/dev/null)
-  settings --user 0 put system com.miui.game.allowlist "$new" 2>/dev/null
-fi
-
-# 停止 am_kill 监听
-if [ -f "$MODDIR/unstop.pid" ]; then
-  kill "$(cat "$MODDIR/unstop.pid")" 2>/dev/null
-  rm -f "$MODDIR/unstop.pid"
-fi
-pkill -f 'logcat -b events -s am_kill -v brief' 2>/dev/null
-
-# 移除本模块写入的 Aurogon 段（保留其它模块/系统写入的段）
-a=$(settings --user 0 get global aurogon_enable 2>/dev/null)
-if [ -n "$a" ] && [ "$a" != "null" ]; then
-  new=$(echo "$a" | tr ';' '\n' | grep -v 'gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__' | paste -sd';' - 2>/dev/null)
+  new=$(echo "$g" | tr '_' '\n' | grep -v -x "$GMS" | grep -v '^$' | paste -s -d_ - 2>/dev/null)
   if [ -z "$new" ]; then
-    settings --user 0 delete global aurogon_enable 2>/dev/null
+    settings --user 0 delete system "$GAME_KEY" >/dev/null 2>&1
   else
-    settings --user 0 put global aurogon_enable "$new" 2>/dev/null
+    settings --user 0 put system "$GAME_KEY" "${new}_" >/dev/null 2>&1
   fi
 fi
+
+# 移除本模块托管的 Aurogon 段（保留云端/其它应用的段）
+clear_aurogon
+
+# 还原本模块改过的自启动 AppOp，并移除 deviceidle 白名单
+if [ -n "$WAKE_PACKAGES" ]; then
+  reset_appops_for "$WAKE_PACKAGES"
+fi
+if [ "$ENABLE_DOZE" = "1" ]; then
+  cmd deviceidle whitelist -"$GMS" >/dev/null 2>&1
+  cmd deviceidle whitelist -"$GSF" >/dev/null 2>&1
+fi
+
+rm -f "$MODDIR/pid" "$MODDIR/reload"

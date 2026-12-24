@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # 状态检查（root 跑）。用法：sh /data/adb/modules/gms_cn_complete/tools/status.sh
-# Magisk/KernelSU 模块卡片的「操作」按钮调用的也是这个脚本。
+# 也可手动执行以查看模块运行状态、FCM 连接和唤醒配置状态。
 
 MODDIR=${0%/*}
 [ -f "$MODDIR/../common/config.conf" ] && MODDIR=$(cd "$MODDIR/.." && pwd)
@@ -9,29 +9,21 @@ MODDIR=${0%/*}
 say() { echo "$1"; }
 
 say "===== 0. 模块状态 ====="
-if [ -f "$MODDIR/pid" ] && kill -0 "$(cat "$MODDIR/pid")" 2>/dev/null; then
+if is_service_running "$MODDIR"; then
   say "  服务：运行中 (pid $(cat "$MODDIR/pid"))"
 else
   say "  服务：未运行"
 fi
-[ -f "$MODDIR/common/config.conf" ] && . "$MODDIR/common/config.conf"
-say "  配置：UNLOCK_CN=${ENABLE_UNLOCK_CN:-?} GREEZER=${ENABLE_GREEZER:-?} MILLET=${ENABLE_MILLET:-?} GAME=${ENABLE_GAME_ALLOWLIST:-?} DOZE=${ENABLE_DOZE:-?} RECONNECT=${ENABLE_RECONNECT:-?}"
+load_config "$MODDIR/common/config.conf"
+say "  配置：UNLOCK_CN=$ENABLE_UNLOCK_CN GREEZER=$ENABLE_GREEZER MILLET=$ENABLE_MILLET GAME=$ENABLE_GAME_ALLOWLIST DOZE=$ENABLE_DOZE RECONNECT=$ENABLE_RECONNECT POLL=$POLL_SEC"
 
 say ""
 say "===== 1. 国行特性限制（cn.google.services）====="
 hit=0
-for f in /system/etc/permissions/services.cn.google.xml \
-         /system/etc/permissions/com.oppo.features.cn_google.xml \
-         /vendor/etc/permissions/services.cn.google.xml \
-         /vendor/etc/permissions/cn.google.services.xml \
-         /product/etc/permissions/services.cn.google.xml \
-         /product/etc/permissions/cn.google.services.xml \
-         /product/etc/sysconfig/cn_feature.xml \
-         /odm/etc/permissions/com.gnss.bds_preference.xml \
-         /my_bigball/etc/permissions/oplus_google_cn_gms_features.xml \
-         /my_product/etc/permissions/oplus_google_cn_gms_features.xml \
-         /my_heytap/etc/permissions/my_heytap_cn_gms_features.xml; do
+found=0
+for f in $CN_TARGET_FILES; do
   [ -f "$f" ] || continue
+  found=$((found + 1))
   if grep -q -e 'cn\.google\.services' -e 'services_updater' "$f" 2>/dev/null; then
     say "  未解锁：$f"
     hit=1
@@ -39,11 +31,19 @@ for f in /system/etc/permissions/services.cn.google.xml \
     say "  已解锁：$f"
   fi
 done
-[ "$hit" = "0" ] && say "  （上面全部为「已解锁」表示特性限制已解除）"
+if [ "$found" -eq 0 ]; then
+  say "  （未找到已知的限制声明文件，可能本 ROM 不需要此项）"
+elif [ "$hit" = "0" ]; then
+  if [ "$ENABLE_UNLOCK_CN" = "1" ]; then
+    say "  （限制声明已全部解除）"
+  else
+    say "  （ENABLE_UNLOCK_CN=0 或声明已被移除，当前读取到的文件不含限制声明）"
+  fi
+fi
 
 say ""
-say "===== 2. 小米「无限制」名单 MILLET_NO_RESTRICT_APP ====="
-v=$(settings --user 0 get system MILLET_NO_RESTRICT_APP 2>/dev/null)
+say "===== 2. 小米「无限制」名单 $MILLET_KEY ====="
+v=$(sget "$MILLET_KEY")
 say "  值：$v"
 case ",$(echo "$v" | tr -d ' ')," in
   *",$GMS,"*) say "  GMS：在名单内 ✅" ;;
@@ -51,8 +51,8 @@ case ",$(echo "$v" | tr -d ' ')," in
 esac
 
 say ""
-say "===== 3. HyperOS 4 夜间冻结豁免 com.miui.game.allowlist ====="
-g=$(settings --user 0 get system com.miui.game.allowlist 2>/dev/null)
+say "===== 3. HyperOS 4 夜间冻结豁免 $GAME_KEY ====="
+g=$(sget "$GAME_KEY")
 case "_${g}_" in
   *"_${GMS}_"*) say "  GMS：已豁免 ✅" ;;
   *) say "  GMS：未豁免（夜间 deep doze 可能被冻结）" ;;
@@ -92,17 +92,17 @@ else
     say "    stopped：${st:-未知}"
     say "    10008：$(cmd appops get "$p" 10008 2>/dev/null | head -n1)"
     say "    10053：$(cmd appops get "$p" 10053 2>/dev/null | head -n1)"
-    if settings --user 0 get global aurogon_enable 2>/dev/null | grep -q "$p/com.google.android.c2dm.intent.RECEIVE"; then
+    if settings --user 0 get global aurogon_enable 2>/dev/null | grep -q "$p/$FCM_ACTION"; then
       say "    Aurogon：已放行 c2dm"
     else
       say "    Aurogon：未放行"
     fi
   done
-  if [ -f "$MODDIR/unstop.pid" ] && kill -0 "$(cat "$MODDIR/unstop.pid")" 2>/dev/null; then
-    say "  am_kill 监听：运行中"
-  else
-    say "  am_kill 监听：未运行"
-  fi
+fi
+if is_unstop_monitor_running "$MODDIR"; then
+  say "  am_kill 监听：运行中"
+else
+  say "  am_kill 监听：未运行"
 fi
 
 say ""

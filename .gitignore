@@ -4,3 +4,6 @@ dist/
 __pycache__/
 .DS_Store
 Thumbs.db
+
+# DSH 会话归档（本地保留，不进仓库）
+dsh-import/

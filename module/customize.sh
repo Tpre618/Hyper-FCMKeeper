@@ -1,16 +1,23 @@
 #!/system/bin/sh
 # 安装阶段提示（真正生效都在开机后由 post-fs-data.sh / service.sh 完成）
+# 官方 install_module 更新安装时：新模块解包到 $MODPATH（通常 modules_update/<id>），
+# 旧模块仍在 /data/adb/modules/<id>，因此可以安全读取旧 config.conf 合并用户配置。
+
+MODDIR=$MODPATH
+. "$MODDIR/common/lib.sh" 2>/dev/null
+
+VER=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -n1)
 
 ui_print " "
 ui_print "*******************************"
-ui_print "  Hyper-FCMKeeper v1.2.2"
+ui_print "  Hyper-FCMKeeper ${VER:-unknown}"
 ui_print "*******************************"
 ui_print "机型：$(getprop ro.product.brand) $(getprop ro.product.model)"
 ui_print "ROM ：$(getprop ro.build.display.id)"
 ui_print " "
 
 # 脚本执行权限
-for f in post-fs-data.sh service.sh uninstall.sh; do
+for f in post-fs-data.sh service.sh uninstall.sh tools/unstop_monitor.sh; do
   [ -f "$MODPATH/$f" ] && set_perm "$MODPATH/$f" 0 0 0755
 done
 [ -d "$MODPATH/tools" ] && set_perm_recursive "$MODPATH/tools" 0 0 0755 0755
@@ -18,10 +25,7 @@ done
 
 # 体检：列出会处理的国行限制文件
 n=0
-for f in /product/etc/permissions/cn.google.services.xml \
-         /odm/etc/permissions/com.gnss.bds_preference.xml \
-         /system/etc/permissions/services.cn.google.xml \
-         /vendor/etc/permissions/services.cn.google.xml; do
+for f in $CN_TARGET_FILES; do
   [ -f "$f" ] || continue
   n=$((n + 1))
   ui_print "发现限制文件：$f"
@@ -34,31 +38,43 @@ else
   ui_print "GMS：未检测到，请先开启「谷歌基础服务」并装好 Google Play"
 fi
 
-if [ -f "$MODPATH/common/config.conf" ]; then
-  . "$MODPATH/common/config.conf"
-  if [ "$ENABLE_UNLOCK_CN" = "1" ]; then
-    ui_print "特性解锁：开启（会同时放开位置记录/Timeline）"
-  else
-    ui_print "特性解锁：关闭（保留国行限制，位置不上报）"
+# 保留旧模块的用户配置：只合并新模板中已有的键（过滤非法键名和行内值里的危险字符）
+OLD_CONF="/data/adb/modules/gms_cn_complete/common/config.conf"
+if [ -f "$OLD_CONF" ] && [ -f "$MODPATH/common/config.conf" ] && ! cmp -s "$OLD_CONF" "$MODPATH/common/config.conf" 2>/dev/null; then
+  TMP_CONF="$MODPATH/common/config.conf.merge.$$"
+  if cp "$MODPATH/common/config.conf" "$TMP_CONF" 2>/dev/null; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      line=$(printf '%s' "$line" | tr -d '\r')
+      case "$line" in
+        [A-Z]*=*)
+          key=${line%%=*}
+          val=${line#*=}
+          case "$key" in
+            ENABLE_UNLOCK_CN|ENABLE_GREEZER|ENABLE_MILLET|ENABLE_GAME_ALLOWLIST|ENABLE_DOZE|ENABLE_RECONNECT|POLL_SEC|RECONNECT_AFTER_SEC|UNSTOP_FALLBACK_SEC|WAKE_PACKAGES) ;;
+            *) continue ;;
+          esac
+          # 去掉 shell 危险字符，仅保留配置允许出现的字符
+          case "$val" in *[\;\`\$\(\)\{\}\|\&\<\>]* ) continue ;; esac
+          if grep -q "^$key=" "$TMP_CONF"; then
+            esc_line=$(printf '%s' "$line" | sed 's/[&|\\]/\\&/g')
+            sed -i "s|^$key=.*|$esc_line|" "$TMP_CONF"
+          fi
+          ;;
+      esac
+    done < "$OLD_CONF"
+    if [ -s "$TMP_CONF" ] && mv -f "$TMP_CONF" "$MODPATH/common/config.conf" 2>/dev/null; then
+      ui_print "已保留原有配置"
+    else
+      rm -f "$TMP_CONF"
+    fi
   fi
 fi
 
-# 更新时保留旧模块的用户配置（WebUI 选择的 WAKE_PACKAGES、功能开关等）
-OLD_CONF=/data/adb/modules/gms_cn_complete/common/config.conf
-if [ -f "$OLD_CONF" ] && [ -f "$MODPATH/common/config.conf" ]; then
-  while IFS= read -r line; do
-    case "$line" in
-      [A-Z]*=*)
-        key=${line%%=*}
-        if grep -q "^$key=" "$MODPATH/common/config.conf"; then
-          sed -i "s|^$key=.*|$line|" "$MODPATH/common/config.conf"
-        else
-          printf '%s\n' "$line" >> "$MODPATH/common/config.conf"
-        fi
-        ;;
-    esac
-  done < "$OLD_CONF"
-  ui_print "已保留原有配置"
+load_config "$MODPATH/common/config.conf"
+if [ "$ENABLE_UNLOCK_CN" = "1" ]; then
+  ui_print "特性解锁：开启（会同时放开位置记录/Timeline）"
+else
+  ui_print "特性解锁：关闭（保留国行限制，位置不上报）"
 fi
 
 ui_print " "

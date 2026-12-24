@@ -7,6 +7,7 @@
   --muted: #6c778c;
   --border: #e1e7f0;
   --accent: #2f6bff;
+  --accent-btn-text: #ffffff;
   --accent-soft: rgba(47, 107, 255, 0.1);
   --accent-border: rgba(47, 107, 255, 0.35);
   --success: #16a34a;
@@ -22,7 +23,8 @@
     --text: #e8edf6;
     --muted: #98a4b8;
     --border: #2a3341;
-    --accent: #6b9bff;
+    --accent: #2563eb;
+    --accent-btn-text: #ffffff;
     --accent-soft: rgba(107, 155, 255, 0.13);
     --accent-border: rgba(107, 155, 255, 0.4);
     --success: #4ade80;
@@ -35,6 +37,8 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  touch-action: manipulation;
   overflow-x: hidden;
 }
 
@@ -232,7 +236,7 @@ code {
 
 .btn.primary {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-btn-text);
   font-weight: 650;
   box-shadow: 0 8px 18px rgba(47, 107, 255, 0.25);
 }

@@ -15,19 +15,79 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Syntax check
+      - name: Install linters
         run: |
-          for f in $(find module -name '*.sh'); do bash -n "$f"; done
+          sudo apt-get update
+          sudo apt-get install -y shellcheck mksh
+      - name: Syntax & lint check
+        run: |
+          find module \( -name '*.sh' -o -name 'update-binary' \) -print0 | while IFS= read -r -d '' f; do
+            sh -n "$f"
+            mksh -n "$f"
+            shellcheck -s sh -x "$f"
+          done
+          shellcheck -s bash build/mkzip.sh
       - name: Self test
         run: |
           cd module
-          TMPDIR=/tmp bash tools/selftest.sh
-      - name: Build zip
+          TMPDIR=/tmp sh tools/selftest.sh
+          TMPDIR=/tmp mksh tools/selftest.sh
+      - name: Version consistency check
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re
+          prop = pathlib.Path('module/module.prop').read_text(encoding='utf-8')
+          ver = re.search(r'^version=(.+)$', prop, re.M).group(1).strip()
+          code = int(re.search(r'^versionCode=(\d+)$', prop, re.M).group(1))
+          upd = json.loads(pathlib.Path('update.json').read_text(encoding='utf-8'))
+          assert upd['version'] == ver, (upd['version'], ver)
+          assert upd['versionCode'] == code, (upd['versionCode'], code)
+          changelog = pathlib.Path('CHANGELOG.md').read_text(encoding='utf-8')
+          assert f'## {ver}\n' in changelog, f'missing {ver} in CHANGELOG.md'
+          if not ver.startswith('v'):
+              raise SystemExit(f'expected v-prefixed version, got {ver}')
+          print(f'version OK: {ver} ({code})')
+          PY
+      - name: Build & verify zip
         run: |
           mkdir -p dist
           bash build/mkzip.sh module dist/Hyper-FCMKeeper.zip
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('dist/Hyper-FCMKeeper.zip') as z:
+              assert z.testzip() is None
+              names = set(z.namelist())
+              for req in ['module.prop', 'customize.sh', 'service.sh', 'post-fs-data.sh', 'uninstall.sh',
+                          'common/lib.sh', 'common/config.conf', 'tools/webui.sh', 'tools/unstop_monitor.sh',
+                          'webroot/index.html', 'META-INF/com/google/android/update-binary']:
+                  assert req in names, f'missing {req}'
+                  data = z.read(req)
+                  assert b'\r\n' not in data, f'CRLF in {req}'
+              assert (z.getinfo('META-INF/com/google/android/update-binary').external_attr >> 16) & 0o111
+              assert (z.getinfo('service.sh').external_attr >> 16) & 0o111
+          print('zip verified')
+          PY
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: Hyper-FCMKeeper
           path: dist/Hyper-FCMKeeper.zip
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Hyper-FCMKeeper
+          path: dist
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/Hyper-FCMKeeper.zip \
+            --title "Hyper-FCMKeeper $GITHUB_REF_NAME" \
+            --generate-notes

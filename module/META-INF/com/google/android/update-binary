@@ -1,7 +1,7 @@
 #!/sbin/sh
 # 自包含模块安装器
-# 1) 有 Magisk（/data/adb/magisk/util_functions.sh）→ 走官方 install_module
-# 2) KernelSU / APatch 等没有 Magisk 工具链的环境 → 用内置解包流程装到 /data/adb/modules
+# 优先走 Root 管理器自带的官方 install_module（Magisk / KernelSU / SukiSU / APatch 都会注入）；
+# 仅在没有任何官方安装函数的环境使用内置解包流程，并在删除旧目录前备份、安装失败可回滚。
 
 umask 022
 
@@ -19,21 +19,30 @@ set_perm() {
 }
 set_perm_recursive() {
   chown -R "$2:$3" "$1" 2>/dev/null
-  chmod -R "$4" "$1" 2>/dev/null
+  find "$1" -type d -exec chmod "$4" {} + 2>/dev/null
   find "$1" -type f -exec chmod "$5" {} + 2>/dev/null
 }
 
 mount /data 2>/dev/null
 
-if [ -f /data/adb/magisk/util_functions.sh ]; then
-  . /data/adb/magisk/util_functions.sh
+# 1) 管理器注入的 install_module（SukiSU / KernelSU / APatch 标准路径）
+if command -v install_module >/dev/null 2>&1; then
   install_module
-  exit 0
+  exit $?
 fi
 
-# ---------- 非 Magisk 环境（KernelSU / APatch / 其它） ----------
+# 2) Magisk 官方工具函数文件
+if [ -f /data/adb/magisk/util_functions.sh ]; then
+  . /data/adb/magisk/util_functions.sh
+  if command -v install_module >/dev/null 2>&1; then
+    install_module
+    exit $?
+  fi
+fi
+
+# 3) 无官方安装器的兜底流程
 ui_print "*******************************"
-ui_print " 未检测到 Magisk，使用内置安装器"
+ui_print " 未检测到官方安装函数，使用内置安装器"
 ui_print "*******************************"
 
 TMP=/data/local/tmp/gmscn_install.$$
@@ -46,30 +55,57 @@ if ! unzip -o "$ZIPFILE" -d "$TMP" >/dev/null 2>&1; then
   exit 1
 fi
 
-ID=$(grep -m1 '^id=' "$TMP/module.prop" 2>/dev/null | cut -d= -f2)
-if [ -z "$ID" ]; then
-  ui_print "! module.prop 缺少 id"
+ID=$(sed -n 's/^id=//p' "$TMP/module.prop" 2>/dev/null | head -n1 | tr -d '\r')
+case "$ID" in
+  ''|*[!A-Za-z0-9._-]*)
+    ui_print "! module.prop 缺少合法 id"
+    rm -rf "$TMP"
+    exit 1
+    ;;
+esac
+
+DEST=/data/adb/modules/$ID
+OLD_SWAP=/data/adb/modules/${ID}.old.$$
+
+# 解压到新目录，customize.sh 执行时旧模块目录仍在，可以正常读取旧配置合并
+NEWDIR="$TMP/newmod"
+mkdir -p "$NEWDIR"
+if ! cp -af "$TMP"/. "$NEWDIR"/ 2>/dev/null; then
+  ui_print "! 复制文件失败"
   rm -rf "$TMP"
   exit 1
 fi
+rm -rf "$NEWDIR/META-INF"
 
-DEST=/data/adb/modules/$ID
-rm -rf "$DEST"
-mkdir -p "$DEST" || { ui_print "! 无法写入 $DEST"; rm -rf "$TMP"; exit 1; }
-cp -af "$TMP"/. "$DEST"/ 2>/dev/null
-rm -rf "$DEST/META-INF" "$TMP"
+find "$NEWDIR" -type d -exec chmod 0755 {} + 2>/dev/null
+find "$NEWDIR" -type f -exec chmod 0644 {} + 2>/dev/null
+find "$NEWDIR" -type f -name '*.sh' -exec chmod 0755 {} + 2>/dev/null
+chmod 0755 "$NEWDIR/update-binary" 2>/dev/null
+rm -f "$NEWDIR/disable" "$NEWDIR/remove" "$NEWDIR/update"
 
-find "$DEST" -type f -name '*.sh' -exec chmod 0755 {} + 2>/dev/null
-find "$DEST" -type f ! -name '*.sh' -exec chmod 0644 {} + 2>/dev/null
-find "$DEST" -type d -exec chmod 0755 {} + 2>/dev/null
-rm -f "$DEST/disable" "$DEST/remove" "$DEST/update"
-
-MODPATH="$DEST"
+MODPATH="$NEWDIR"
 export MODPATH
-if [ -f "$DEST/customize.sh" ]; then
-  . "$DEST/customize.sh"
+if [ -f "$NEWDIR/customize.sh" ]; then
+  if ! . "$NEWDIR/customize.sh"; then
+    ui_print "! customize.sh 执行失败，已取消安装"
+    rm -rf "$TMP"
+    exit 1
+  fi
 fi
 
-ui_print "已安装到 $DEST"
-ui_print "重启后生效"
-exit 0
+# 原子替换旧目录（先挪走旧目录，失败可恢复，避免半拷贝残废）
+if [ -d "$DEST" ]; then
+  rm -rf "$OLD_SWAP"
+  mv "$DEST" "$OLD_SWAP" 2>/dev/null
+fi
+if mv "$NEWDIR" "$DEST" 2>/dev/null; then
+  rm -rf "$OLD_SWAP" "$TMP"
+  ui_print "已安装到 $DEST"
+  ui_print "重启后生效"
+  exit 0
+else
+  ui_print "! 安装目录写入失败，正在恢复原模块"
+  [ -d "$OLD_SWAP" ] && mv "$OLD_SWAP" "$DEST" 2>/dev/null
+  rm -rf "$TMP"
+  exit 1
+fi

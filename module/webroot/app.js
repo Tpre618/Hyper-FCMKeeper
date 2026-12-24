@@ -14,20 +14,33 @@
   let search = '';
   let busy = false;
 
-  function exec(command, options = {}) {
+  function exec(command, options = {}, timeoutMs = 30000) {
     return new Promise((resolve, reject) => {
       if (!KSU || typeof KSU.exec !== 'function') {
         reject(new Error('KSU API 不可用'));
         return;
       }
       const callback = `hf_cb_${Date.now()}_${callbackCounter++}`;
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        delete window[callback];
+        reject(new Error('执行超时，请重试'));
+      }, timeoutMs);
       window[callback] = (errno, stdout, stderr) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         delete window[callback];
         resolve({ errno: Number(errno), stdout: stdout || '', stderr: stderr || '' });
       };
       try {
         KSU.exec(command, JSON.stringify(options), callback);
       } catch (error) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         delete window[callback];
         reject(error);
       }
@@ -72,8 +85,11 @@
     let value = match[1].trim();
     if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
       value = value.slice(1, -1);
+    } else {
+      const hashIdx = value.indexOf(' #');
+      if (hashIdx >= 0) value = value.slice(0, hashIdx).trim();
     }
-    return value.split(/\s+/).filter(Boolean);
+    return value.split(/\s+/).filter((pkg) => /^[A-Za-z0-9_.]+$/.test(pkg));
   }
 
   function parseReceivers(output) {
@@ -222,13 +238,15 @@
       let userPackages = listUserPackages();
       if (!userPackages) {
         const userResult = await exec('pm list packages -3');
-        userPackages = userResult.stdout
-          .split(/\r?\n/)
-          .map((line) => line.trim().replace(/^package:/, ''))
-          .filter(Boolean);
+        if (userResult.errno === 0) {
+          userPackages = userResult.stdout
+            .split(/\r?\n/)
+            .map((line) => line.trim().replace(/^package:/, ''))
+            .filter(Boolean);
+        }
       }
-      const userSet = new Set(userPackages);
-      const detected = allFcm.filter((pkg) => userSet.has(pkg));
+      const userSet = userPackages ? new Set(userPackages) : null;
+      const detected = userSet ? allFcm.filter((pkg) => userSet.has(pkg)) : allFcm;
       const detectedSet = new Set(detected);
       const union = [...new Set([...detected, ...selected])];
 
@@ -243,7 +261,7 @@
         const info = infoMap.get(pkg);
         return {
           pkg,
-          label: (info && info.appLabel) || pkg,
+          label: (info && (info.appLabel || info.label || info.name)) || pkg,
           detected: detectedSet.has(pkg),
           isSystem: info ? info.isSystem : null,
           hasInfo: Boolean(info)
@@ -303,6 +321,10 @@
       if (busy) return;
       loadData();
     });
+    const updateSelectAllLabel = () => {
+      $('selectAll').textContent = search.trim() ? '全选搜索结果' : '全选';
+    };
+    $('search').addEventListener('input', updateSelectAllLabel);
     $('selectAll').addEventListener('click', () => {
       for (const app of getFilteredApps()) selected.add(app.pkg);
       render();
@@ -315,6 +337,12 @@
 
     loadData();
   }
+
+  // 禁止 WebView 内双指捏合/双击缩放，保持固定比例
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches && e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

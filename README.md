@@ -62,7 +62,7 @@ Google 服务器 ── MCS 长连接 ──> GMS ── c2dm 广播 ──> 目
 
 ## 配置
 
-配置文件：`/data/adb/modules/gms_cn_complete/common/config.conf`。手动修改后重启生效；WebUI 保存会自动应用。
+配置文件：`/data/adb/modules/gms_cn_complete/common/config.conf`。WebUI 保存会自动应用 `WAKE_PACKAGES`；手动修改后重启生效，或 `su -c "touch /data/adb/modules/gms_cn_complete/reload"` 立即热加载（其中 `ENABLE_UNLOCK_CN` 必须重启生效）。配置数值非法时会自动回退到默认值。
 
 ```sh
 ENABLE_UNLOCK_CN=0        # 可选：放开 cn.google.services 特性（位置记录/Timeline）
@@ -109,14 +109,16 @@ FCM 诊断页：
 在 Magisk / KernelSU / APatch 中卸载模块并重启。`uninstall.sh` 会：
 
 - 从 `MILLET_NO_RESTRICT_APP` 和 `com.miui.game.allowlist` 中移除 GMS
-- 移除本模块写入的 Aurogon 段
+- 移除本模块托管的 Aurogon 段（保留云端/其它应用的段）
 - 停止 `am_kill` 监听
+- 将 `WAKE_PACKAGES` 中各 App 的 `MIUIOP(10008/10053)` 恢复为 `default`（系统默认策略）
+- 在开启 `ENABLE_DOZE=1` 时移除 GMS / GSF 的 deviceidle 白名单条目
 
-以下内容不会自动还原，需要手动处理：
+仅 `standby bucket` 不主动回滚（恢复默认由系统自动调度）。
 
-- `MIUIOP(10008/10053)` 自启动 AppOp
-- `deviceidle` 的 user 白名单条目
-- `standby bucket`
+### 发版（维护者）
+
+推送 `v*` tag（例如 `git tag v1.2.3 && git push origin v1.2.3`）后，GitHub Actions 会自动执行 shellcheck、`sh`/`mksh` 双解释器自测、版本一致性检查与 zip 完整性校验，通过后自动创建同名 GitHub Release 并上传 `Hyper-FCMKeeper.zip`，管理器内的在线更新（`update.json`）随之生效。
 
 ## 已知限制
 
