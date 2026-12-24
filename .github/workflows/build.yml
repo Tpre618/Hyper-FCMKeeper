@@ -91,6 +91,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          tag = os.environ['GITHUB_REF_NAME']
+          text = pathlib.Path('CHANGELOG.md').read_text(encoding='utf-8')
+          m = re.search(rf'^## {re.escape(tag)}\n(.*?)(?=\n## |\Z)', text, re.S | re.M)
+          body = m.group(1).strip() if m else f'版本 {tag}，详见 [CHANGELOG.md](https://github.com/Tpre618/Hyper-FCMKeeper/blob/main/CHANGELOG.md)。'
+          repo = os.environ.get('GITHUB_REPOSITORY', 'Tpre618/Hyper-FCMKeeper')
+          body += f'\n\n---\n\n完整对比：[Full Changelog](https://github.com/{repo}/releases)'
+          pathlib.Path('release-notes.md').write_text(body, encoding='utf-8')
+          print(body)
+          PY
           gh release create "$GITHUB_REF_NAME" dist/Hyper-FCMKeeper.zip \
             --title "Hyper-FCMKeeper $GITHUB_REF_NAME" \
-            --generate-notes
+            --notes-file release-notes.md
