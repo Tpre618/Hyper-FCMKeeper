@@ -12,6 +12,7 @@ FCM_ACTION="com.google.android.c2dm.intent.RECEIVE"
 # 本模块在 aurogon_enable 托管段里的归属标记（段内其它 token 才表示包规则）
 AUROGON_MARKER="gms_cn_complete/__MIUI_POWERKEEPER_AUROGON_V1__"
 
+# shellcheck disable=SC2034 # 供 source 本库的其它脚本使用
 # 已知声明 cn.google.services 的文件位置（多分区，逐个探测；各脚本共用这一份）
 CN_TARGET_FILES="
 /system/etc/permissions/services.cn.google.xml
@@ -33,6 +34,7 @@ sput() { settings --user 0 put system "$1" "$2" >/dev/null 2>&1; }
 # 读取配置并规范化：开关只认 0/1，数值非法回退默认，WAKE_PACKAGES 过滤非法包名
 # 用法：load_config /path/to/config.conf
 load_config() {
+  # shellcheck disable=SC1090 # 配置文件路径由调用方传入
   [ -f "$1" ] && . "$1"
 
   case "$POLL_SEC" in ''|*[!0-9]*) POLL_SEC=5 ;; esac
