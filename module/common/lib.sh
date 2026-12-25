@@ -347,36 +347,6 @@ is_unstop_monitor_running() {
   pid_matches "$_pid" "unstop_monitor.sh"
 }
 
-# 列出属于本模块的监听脚本 PID（含其 fork 出的子 shell），排除当前进程
-list_monitor_pids() {
-  _moddir=$1
-  for _pdir in /proc/[0-9]*; do
-    [ -d "$_pdir" ] || continue
-    _pid=${_pdir#/proc/}
-    [ "$_pid" != "$$" ] || continue
-    [ -r "$_pdir/cmdline" ] || continue
-    _cmd=$(tr '\000' ' ' < "$_pdir/cmdline" 2>/dev/null)
-    case "$_cmd" in
-      *"$_moddir/tools/unstop_monitor.sh"*) echo "$_pid" ;;
-    esac
-  done
-}
-
-# 列出模块启动的 am_kill logcat 进程（按参数精确匹配，不用 pkill -f）
-list_monitor_logcat_pids() {
-  for _pdir in /proc/[0-9]*; do
-    [ -r "$_pdir/cmdline" ] || continue
-    _ok_logcat=0; _ok_kill=0
-    for _arg in $(tr '\000' ' ' < "$_pdir/cmdline" 2>/dev/null); do
-      case "$_arg" in
-        logcat|*/logcat) _ok_logcat=1 ;;
-        am_kill) _ok_kill=1 ;;
-      esac
-    done
-    [ "$_ok_logcat" = "1" ] && [ "$_ok_kill" = "1" ] && echo "${_pdir#/proc/}"
-  done
-}
-
 start_unstop_monitor() {
   [ -z "$WAKE_PACKAGES" ] && return 0
   if is_unstop_monitor_running "$MODDIR"; then return 0; fi
@@ -389,9 +359,8 @@ start_unstop_monitor() {
 }
 
 stop_unstop_monitor() {
-  _pids="$(list_monitor_pids "$MODDIR") $(list_monitor_logcat_pids)"
-  for _p in $_pids; do
-    kill "$_p" 2>/dev/null
-  done
+  if is_unstop_monitor_running "$MODDIR"; then
+    kill "$_pid" 2>/dev/null
+  fi
   rm -f "$MODDIR/unstop.pid"
 }

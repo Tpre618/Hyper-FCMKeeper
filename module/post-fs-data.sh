@@ -11,7 +11,7 @@ LOG="$MODDIR/run.log"
 log() { echo "$(date '+%m-%d %H:%M:%S') [pf] $*" >>"$LOG"; }
 
 # 清理上一轮开机遗留的 PID 文件（重启后旧 PID 可能已被其它系统进程占用）
-rm -f "$MODDIR/pid" "$MODDIR/unstop.pid"
+rm -f "$MODDIR/pid" "$MODDIR/unstop.pid" "$MODDIR"/unstop.events.*
 
 [ "$ENABLE_UNLOCK_CN" = "1" ] || { log "ENABLE_UNLOCK_CN=0，跳过特性解锁"; exit 0; }
 

@@ -1,7 +1,7 @@
 # Hyper-FCMKeeper
 
 > [!NOTE]
-> 本仓库的代码修改、文档与发布由 **DeepSeek（AI）** 生成/完成（2026-12-16）。刷入前请自行审查代码与风险。
+> 早期版本由 DeepSeek 辅助开发。v1.2.4 起的事件监听与首解补查由 Codex 辅助实现。
 
 国行 Xiaomi HyperOS 的 GMS 补全与 FCM 保活模块（Magisk / KernelSU / APatch）。
 
@@ -10,6 +10,14 @@
 
 > 基于 [1313mumu/gms-cn-fix](https://github.com/1313mumu/gms-cn-fix) v1.0.0 修改。
 > 实测环境：Xiaomi 15（24129PN74C），HyperOS 4.0.4.0.XOCCNXM，Android 17，KernelSU（SukiSU Ultra v4.1.3）。
+
+## v1.2.5 更新
+
+[下载刷机包 Hyper-FCMKeeper.zip](https://github.com/Tpre618/Hyper-FCMKeeper/releases/latest/download/Hyper-FCMKeeper.zip) · [更新日志](CHANGELOG.md) · [工作原理与构建](docs/mechanism.md)
+
+ARM64 设备优先监听系统设置变化，空闲时每 60 秒复核白名单。监听不可用时会回退到原有轮询。默认每 15 秒检查 FCM 长连接，连续离线 90 秒后尝试重连，两次重连至少间隔 120 秒。
+
+首次解锁后，部分模块会重新挂载 APK 并停止相关应用。等共享存储可用后，FCMKeeper 会在约 30 秒后补做一次唤醒名单检查。可以在 WebUI 查看服务与连接数，在状态脚本中确认目标应用为 `stopped=false`。连接数只统计 GMS 到 5228–5230 端口的已建立 TCP 连接，实际推送到达仍取决于网络和应用注册状态。
 
 ## 功能
 
@@ -35,7 +43,8 @@ Google 服务器 ── MCS 长连接 ──> GMS ── c2dm 广播 ──> 目
 
 ## 兼容性
 
-- 实测：Xiaomi 15（24129PN74C），HyperOS 4.0.4.0.XOCCNXM，Android 17，KernelSU（SukiSU Ultra v4.1.3）。
+- v1.2.4 重启实测：Xiaomi 15，HyperOS 4.0.5.0.XOCCNXM，Android 17，SukiSU Nova。
+- 早期实测：Xiaomi 15（24129PN74C），HyperOS 4.0.4.0.XOCCNXM，Android 17，KernelSU（SukiSU Ultra v4.1.3）。
 - 其它国行 HyperOS 3/4 机型理论上适用，但未逐台验证；命令缺失时脚本会跳过。
 - 不适用于非 HyperOS 系统。
 
@@ -71,7 +80,7 @@ ENABLE_MILLET=1           # 维护 MILLET_NO_RESTRICT_APP
 ENABLE_GAME_ALLOWLIST=1   # 维护 com.miui.game.allowlist（HyperOS 4 夜间冻结豁免）
 ENABLE_DOZE=1             # deviceidle 白名单 + standby bucket
 ENABLE_RECONNECT=1        # FCM 长连接兜底重连
-POLL_SEC=5                # 主循环间隔
+POLL_SEC=5                # 名单复核最小间隔和兼容模式轮询间隔
 RECONNECT_AFTER_SEC=90    # 连续无 FCM 连接多少秒触发重连
 WAKE_PACKAGES="org.telegram.messenger"  # WebUI 管理；需要 FCM 唤醒的目标 App，空格分隔
 UNSTOP_FALLBACK_SEC=600   # am_kill 事件覆盖不到时的低频 unstop 兜底

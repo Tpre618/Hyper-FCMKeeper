@@ -9,42 +9,45 @@ MODDIR=${0%/*}
 LOG="$MODDIR/run.log"
 log() { echo "$(date '+%m-%d %H:%M:%S') $*" >>"$LOG" 2>/dev/null; }
 
-STOP=0
+# 使用私有管道，退出时只回收自己启动的 logcat。
+umask 077
+fifo="$MODDIR/unstop.events.$$"
+mkfifo "$fifo" || exit 1
 LPID=""
-
-on_term() {
-  STOP=1
-  [ -n "$LPID" ] && kill "$LPID" 2>/dev/null
-  exit 0
+on_exit() {
+  [ -z "$LPID" ] || kill "$LPID" 2>/dev/null
+  rm -f "$fifo"
 }
-trap on_term TERM INT
-
-START_TS=$(date '+%m%d%H%M%S')
+trap on_exit EXIT
+trap 'exit 0' TERM INT
 last_line=""
-
-while [ "$STOP" = "0" ]; do
-  START_TS=$(date '+%m%d%H%M%S')
-  # -T 1：从缓冲区末尾开始持续跟随；再按启动时间过滤，避免历史事件回放
-  logcat -b events -s am_kill -v brief -T 1 2>/dev/null | while IFS= read -r line; do
-    ts=$(echo "$line" | cut -d' ' -f1-2 | tr -d ' :-')
-    case "$ts" in
-      [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) [ "$ts" -lt "$START_TS" ] && continue ;;
-    esac
-    # 同一行不重复处理
+while true; do
+  # 按 epoch 秒过滤历史回放。非目标事件只用 Shell 内建命令处理。
+  start_ts=$(date +%s)
+  logcat -b events -s am_kill -v epoch -T 1 > "$fifo" 2>/dev/null &
+  LPID=$!
+  while read -r line; do
+    ts=${line%%.*}
+    case "$ts" in ''|*[!0-9]*) continue ;; esac
+    [ "$ts" -ge "$start_ts" ] || continue
     [ "$line" = "$last_line" ] && continue
-    last_line="$line"
-    for p in $(cat "$MODDIR/wake.list" 2>/dev/null); do
+    last_line=$line
+    IFS= read -r packages < "$MODDIR/wake.list" || continue
+    for p in $packages; do
       case "$line" in
         *",$p,"*)
-          # 后台执行，不阻塞读取后续事件；连续多条只由包名节流
           (
             sleep 1
-            cmd package unstop --user 0 "$p" >/dev/null 2>&1 && log "检测到 $p 被停止，已 unstop"
+            IFS= read -r current < "$MODDIR/wake.list" || exit 0
+            case " $current " in
+              *" $p "*) cmd package unstop --user 0 "$p" >/dev/null 2>&1 && log "检测到 $p 被停止，已 unstop" ;;
+            esac
           ) &
-          ;;
+          break ;;
       esac
     done
-  done
-  [ "$STOP" = "1" ] && break
+  done < "$fifo"
+  wait "$LPID"
+  LPID=""
   sleep 2
 done

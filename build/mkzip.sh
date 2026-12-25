@@ -63,7 +63,7 @@ while IFS= read -r raw; do
   } >> "$ROOT/$OUT"
 
   case "$f" in
-    *.sh|META-INF/com/google/android/update-binary) mode=$(( (0100755 << 16) )) ;;
+    *.sh|tools/fcm-wait|META-INF/com/google/android/update-binary) mode=$(( (0100755 << 16) )) ;;
     *) mode=$(( (0100644 << 16) )) ;;
   esac
   echo "$f|$crc|$size|$nlen|$off|$mode" >> "$TMPIDX"

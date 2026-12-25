@@ -36,7 +36,8 @@ echo $$ >"$PIDF"
 on_exit() {
   [ "$(cat "$PIDF" 2>/dev/null)" = "$$" ] && rm -f "$PIDF"
 }
-trap on_exit TERM INT EXIT
+trap on_exit EXIT
+trap 'exit 0' TERM INT
 
 # 若配置中 WAKE_PACKAGES 已清空，清理旧监听
 load_config "$CONF"
@@ -45,7 +46,6 @@ load_config "$CONF"
 log "启动：POLL=${POLL_SEC}s RECONNECT_AFTER=${RECONNECT_AFTER_SEC}s ROM=$(getprop ro.build.display.id) WAKE=${WAKE_PACKAGES:-无}"
 
 apply_wake_state() {
-  load_config "$CONF"
   echo "$WAKE_PACKAGES" > "$MODDIR/wake.list"
   ensure_wake_permissions
   if [ -n "$WAKE_PACKAGES" ]; then
@@ -57,18 +57,35 @@ apply_wake_state() {
 }
 
 apply_wake_state
-[ "$ENABLE_MILLET" = "1" ] && ensure_millet
-[ "$ENABLE_GAME_ALLOWLIST" = "1" ] && ensure_game
 [ "$ENABLE_DOZE" = "1" ] && ensure_doze
 
-now=$(date +%s)
-unstop_ts=$now
+# /proc/uptime 包含休眠时间，避免墙钟校时和高频 date 子进程。
+clock_now() {
+  if read -r uptime_s _ < /proc/uptime; then
+    now=${uptime_s%%.*}
+  else
+    now=$(date +%s)
+  fi
+}
+
+# 监听系统设置文件的版本变化。只通过 settings API 读写实际名单。
+watcher="$MODDIR/tools/fcm-wait"
+revision=""
+if [ -x "$watcher" ] && revision=$("$watcher" "$MODDIR" 1 initial 2>/dev/null); then
+  log "名单监听：事件模式，60 秒兜底"
+else
+  log "名单监听不可用，沿用原轮询"
+fi
+clock_now
+# 其它开机模块可能在首次 unstop 后才完成 APK 挂载和 force-stop。
+storage_pending=1
+unstop_due=$((now + UNSTOP_FALLBACK_SEC))
 periodic_ts=$now
 uid_ts=$now
-fcm_check_ts=0
+fcm_check_ts=$now
 last_trim_ts=$now
 fcm_down_since=0
-last_try=0
+last_try=$((now - 120))
 uid=""
 
 # 开机立即尝试一次 FCM 重连，不必等阈值兜底
@@ -81,8 +98,13 @@ if [ "$ENABLE_RECONNECT" = "1" ]; then
   fi
 fi
 
+# 取下一项到期任务，避免频繁唤醒 Shell。
+earlier() {
+  if [ "$1" -lt "$deadline" ]; then deadline=$1; fi
+}
+lists_due=0
 while true; do
-  now=$(date +%s)
+  clock_now
 
   # WebUI 或手动 touch reload 后重新读取配置并校验
   if [ -f "$MODDIR/reload" ]; then
@@ -90,10 +112,17 @@ while true; do
     load_config "$CONF"
     log "配置已重新加载：POLL=${POLL_SEC}s WAKE=${WAKE_PACKAGES:-无}"
     apply_wake_state
+    unstop_due=$((now + 30))
+    lists_due=0
+    uid_ts=$((now - 300))
   fi
 
-  [ "$ENABLE_MILLET" = "1" ] && ensure_millet
-  [ "$ENABLE_GAME_ALLOWLIST" = "1" ] && ensure_game
+  if [ -z "$revision" ] || [ "$now" -ge "$lists_due" ]; then
+    last_lists=$now
+    [ "$ENABLE_MILLET" = "1" ] && ensure_millet
+    [ "$ENABLE_GAME_ALLOWLIST" = "1" ] && ensure_game
+    lists_due=$((now + 60))
+  fi
 
   # 定期（300 秒真实时间）对账 doze 白名单、AppOp/Aurogon，并做监听存活检查
   if [ $((now - periodic_ts)) -ge 300 ]; then
@@ -107,15 +136,24 @@ while true; do
     fi
   fi
 
+  # 用户可能长时间停留在锁屏，依赖共享存储的模块会在首次解锁后才挂载。
+  if [ "$storage_pending" = 1 ] && [ -d /sdcard/Android ]; then
+    storage_pending=0
+    if [ -n "$WAKE_PACKAGES" ]; then
+      unstop_due=$((now + 30))
+      log "共享存储已就绪，30 秒内补查目标应用"
+    fi
+  fi
+
   # 低频兜底：force-stop 一个本来就没进程的 App 不会产生 am_kill 事件
-  if [ -n "$WAKE_PACKAGES" ] && [ $((now - unstop_ts)) -ge "$UNSTOP_FALLBACK_SEC" ]; then
+  if [ -n "$WAKE_PACKAGES" ] && [ "$now" -ge "$unstop_due" ]; then
     unstop_wake_packages
-    unstop_ts=$now
+    unstop_due=$((now + UNSTOP_FALLBACK_SEC))
   fi
 
   if [ "$ENABLE_RECONNECT" = "1" ]; then
     # GMS uid 很少变，5 分钟刷新一次；若 uid 为空则下轮立即重查（例如 GMS 刚装上）
-    if [ -z "$uid" ] || [ $((now - uid_ts)) -ge 300 ]; then
+    if [ $((now - uid_ts)) -ge 300 ] || { [ -z "$uid" ] && [ $((now - uid_ts)) -ge "$POLL_SEC" ]; }; then
       uid=$(gms_uid)
       uid_ts=$now
     fi
@@ -139,5 +177,33 @@ while true; do
   fi
 
   [ $((now - last_trim_ts)) -ge 3600 ] && { last_trim_ts=$now; trim_log; }
-  sleep "$POLL_SEC"
+  if [ -z "$revision" ]; then
+    sleep "$POLL_SEC"
+    continue
+  fi
+
+  # 等到下个到期任务或设置变动，避免其它设置频繁写入饿死 FCM 检查。
+  deadline=$lists_due
+  earlier "$((periodic_ts + 300))"
+  if [ -n "$WAKE_PACKAGES" ]; then
+    earlier "$unstop_due"
+    if [ "$storage_pending" = 1 ]; then earlier "$((now + POLL_SEC))"; fi
+  fi
+  if [ "$ENABLE_RECONNECT" = 1 ]; then
+    earlier "$((fcm_check_ts + fcm_check_gap))"
+    if [ -z "$uid" ]; then earlier "$((uid_ts + POLL_SEC))"; fi
+  fi
+  clock_now
+  delay=$((deadline - now))
+  [ "$delay" -gt 0 ] || delay=1
+  if next=$("$watcher" "$MODDIR" "$delay" "$revision" 2>/dev/null); then
+    if [ "$next" != "$revision" ]; then
+      revision=$next
+      lists_due=$((last_lists + POLL_SEC))
+      if [ "$lists_due" -gt $((last_lists + 60)) ]; then lists_due=$((last_lists + 60)); fi
+    fi
+  else
+    revision=""
+    log "设置监听退出，恢复原轮询"
+  fi
 done

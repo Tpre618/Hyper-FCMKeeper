@@ -31,9 +31,17 @@ GMS 收到消息后，用 `com.google.android.c2dm.intent.RECEIVE` 广播交给�
 
 - 开机时对 `WAKE_PACKAGES` 中的每个包写入 Aurogon 托管段、AppOp，并执行一次 unstop。
 - Aurogon 写入遵循托管段协议：模块段首 token 后带有本模块专属归属标记（与上游 `dingwen07/hyperos-fcm-fix` 的 `AurogonConfig` 一致），更新时只替换该托管段，不覆盖云端或其它应用的 `broadcastctrl:` 段；当云端有效开关为 `broadcastctrl:false` 时不追加模块段。若云端段已对目标包放行 c2dm 或 `ALL`，不重复写入；同包已有其它 action 时用逗号拼接。
-- 后台运行独立监听脚本 `tools/unstop_monitor.sh`（`logcat -b events -s am_kill -v brief -T 1`），只从当前时刻读取新事件并按启动时间戳过滤，避免回放历史 `am_kill`；收到目标包被杀事件后异步 unstop，不阻塞日志流读取。退出时按 PID 与 cmdline 精确清理本模块进程，不全局 `pkill`。
+- 后台运行独立监听脚本 `tools/unstop_monitor.sh`（`logcat -b events -s am_kill -v epoch -T 1`），只从当前时刻读取新事件并按启动时间戳过滤，避免回放历史 `am_kill`；收到目标包被杀事件后异步 unstop，不阻塞日志流读取。退出时按 PID 与 cmdline 精确清理本模块进程，不全局 `pkill`。
 - 由于 force-stop 一个本来就没有进程的 App 可能不产生 `am_kill` 事件，另有 `UNSTOP_FALLBACK_SEC`（默认 600 秒）低频兜底。
 - `cmd package unstop` 只清除 `stopped`，不会启动 App；真正的启动由 FCM 广播完成。
+
+## 白名单检查与构建
+
+ARM64 设备通过 tools/fcm-wait 监听用户 0 的系统配置文件版本和模块 reload 标记。设置变化时按 POLL_SEC 合并检查，正常情况下每 60 秒复核。监听不可用时退回原 Shell 轮询。FCM 连接检查间隔为 POLL_SEC 的三倍。共享存储首次可用后约 30 秒补做一次 unstop，覆盖其他模块延后停止应用的情况。
+
+使用 Android NDK r29 的 clang 在仓库根目录重新编译工具，然后按原流程打包。
+
+    clang --target=aarch64-linux-android28 -std=gnu11 -Os -Wall -Wextra -Werror '-Wl,-z,max-page-size=16384' '-Wl,-s' -o module/tools/fcm-wait build/fcm-wait.c
 
 ## 为什么不能只做一层
 
