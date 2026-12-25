@@ -91,7 +91,7 @@ uid=""
 # 开机立即尝试一次 FCM 重连，不必等阈值兜底
 if [ "$ENABLE_RECONNECT" = "1" ]; then
   uid=$(gms_uid)
-  if [ -n "$uid" ] && ! fcm_up "$uid" && has_network; then
+  if [ -n "$uid" ] && ! fcm_up "$uid" && has_network && ! mtalk_443_up; then
     log "开机：FCM 未连接，立即触发重连"
     thaw_and_reconnect
     last_try=$now
@@ -164,9 +164,14 @@ while true; do
       if [ -n "$uid" ] && ! fcm_up "$uid"; then
         [ "$fcm_down_since" -eq 0 ] && fcm_down_since=$now
         if [ $((now - fcm_down_since)) -ge "$RECONNECT_AFTER_SEC" ] && [ $((now - last_try)) -ge 120 ] && has_network; then
-          thaw_and_reconnect
-          last_try=$now
-          fcm_down_since=$now
+          # 只在准备发出广播时查询 GMS，避免每轮启动 dumpsys。
+          if mtalk_443_up; then
+            fcm_down_since=0
+          else
+            thaw_and_reconnect
+            last_try=$now
+            fcm_down_since=$now
+          fi
         fi
       else
         fcm_down_since=0

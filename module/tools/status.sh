@@ -63,14 +63,19 @@ say "===== 4. Greezer 专用限制 ====="
 dumpsys greezer IM GMS 2>&1 | grep -m1 'mGmsLimitEnabled' || say "  未找到 mGmsLimitEnabled（ROM 可能不支持）"
 
 say ""
-say "===== 5. FCM 长连接（5228/5229/5230）====="
+say "===== 5. FCM 长连接（5228/5229/5230 或 mtalk 443）====="
 u=$(gms_uid)
 say "  GMS uid：${u:-未找到}"
 if [ -n "$u" ]; then
-  say "  FCM 连接数：$(fcm_conn_count "$u")"
-  awk -v u="$u" '$4=="01" { p=substr($3, index($3,":")+1);
-      if ((p=="146C"||p=="146D"||p=="146E") && $8+0==u+0) { n++; print "  已建立：" $2 " -> " $3 "  uid=" $8 } }
-    END { if (!n) print "  ❌ 当前没有 FCM 长连接（可看第 6 项原因）" }' /proc/net/tcp /proc/net/tcp6 2>/dev/null
+  tcp_count=$(fcm_tcp_count "$u")
+  if [ "$tcp_count" = 0 ] && mtalk_443_up; then
+    say "  FCM 连接数：1（GMS 确认 mtalk 443 已连接）"
+  else
+    say "  FCM 连接数：$tcp_count"
+    awk -v u="$u" '$4=="01" { p=substr($3, index($3,":")+1);
+        if ((p=="146C"||p=="146D"||p=="146E") && $8+0==u+0) { n++; print "  已建立：" $2 " -> " $3 "  uid=" $8 } }
+      END { if (!n) print "  ❌ 当前没有 FCM 长连接（可看第 6 项原因）" }' /proc/net/tcp /proc/net/tcp6 2>/dev/null
+  fi
 else
   say "  GMS uid 未找到，跳过 FCM 连接检查"
 fi

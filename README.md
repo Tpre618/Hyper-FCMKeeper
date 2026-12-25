@@ -11,13 +11,13 @@
 > 基于 [1313mumu/gms-cn-fix](https://github.com/1313mumu/gms-cn-fix) v1.0.0 修改。
 > 实测环境：Xiaomi 15（24129PN74C），HyperOS 4.0.4.0.XOCCNXM，Android 17，KernelSU（SukiSU Ultra v4.1.3）。
 
-## v1.2.5 更新
+## v1.2.6 更新
 
 [下载刷机包 Hyper-FCMKeeper.zip](https://github.com/Tpre618/Hyper-FCMKeeper/releases/latest/download/Hyper-FCMKeeper.zip) · [更新日志](CHANGELOG.md) · [工作原理与构建](docs/mechanism.md)
 
 ARM64 设备优先监听系统设置变化，空闲时每 60 秒复核白名单。监听不可用时会回退到原有轮询。默认每 15 秒检查 FCM 长连接，连续离线 90 秒后尝试重连，两次重连至少间隔 120 秒。
 
-首次解锁后，部分模块会重新挂载 APK 并停止相关应用。等共享存储可用后，FCMKeeper 会在约 30 秒后补做一次唤醒名单检查。可以在 WebUI 查看服务与连接数，在状态脚本中确认目标应用为 `stopped=false`。连接数只统计 GMS 到 5228–5230 端口的已建立 TCP 连接，实际推送到达仍取决于网络和应用注册状态。
+首次解锁后，部分模块会重新挂载 APK 并停止相关应用。等共享存储可用后，FCMKeeper 会在约 30 秒后补做一次唤醒名单检查。可以在 WebUI 查看服务与连接数，在状态脚本中确认目标应用为 `stopped=false`。连接数优先统计 GMS 到 5228–5230 端口的已建立 TCP 连接。常规端口无连接时，再检查 GCM 服务是否明确报告 mtalk 443 在线。部分 GMS 版本的诊断输出不同，可能无法识别备用连接。实际推送到达仍取决于网络和应用注册状态。
 
 ## 功能
 

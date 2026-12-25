@@ -186,7 +186,25 @@ has_network() {
   ip route show table all 2>/dev/null | grep -q default
 }
 
+# 443 也承载普通 HTTPS，须同时确认当前 mtalk 端点及 GCM 客户端状态。
+parse_mtalk_443() {
+  awk '
+    /^[[:space:]]*connected=([a-z0-9]+-)?mtalk[.]google[.]com(\/[^,]*)?,port=443[[:space:]]*$/ { endpoint=1 }
+    /^[[:space:]]*Is client connected: true[[:space:]]*$/ { online=1 }
+    END { exit !(endpoint && online) }'
+}
+
+mtalk_443_up() {
+  dumpsys -t 3 activity service "$GMS/.gcm.GcmService" 2>/dev/null | parse_mtalk_443
+}
+
 fcm_conn_count() {
+  count=$(fcm_tcp_count "$1")
+  if [ "$count" = 0 ] && mtalk_443_up; then count=1; fi
+  echo "$count"
+}
+
+fcm_tcp_count() {
   awk -v u="$1" '$4=="01" {
       p=substr($3, index($3,":")+1)
       if (p=="146C" || p=="146D" || p=="146E") { if (u=="" || $8+0==u+0) n++ }

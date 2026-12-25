@@ -142,6 +142,15 @@ else
   echo "SKIP  无法写临时文件"
 fi
 
+echo "=== GMS mtalk 443 备用连接 ==="
+probe_mtalk() {
+  printf '    connected=%s,port=%s\n    Is client connected: %s\n' "$1" "$2" "$3" | parse_mtalk_443
+}
+probe_mtalk alt2-mtalk.google.com/192.0.2.1 443 true; check "备用端点在线" 0 "$?"
+probe_mtalk mtalk.google.com 443 false; check "客户端离线" 1 "$?"
+probe_mtalk example.org 443 true; check "普通 HTTPS" 1 "$?"
+probe_mtalk mtalk.google.com 4430 true; check "端口精确匹配" 1 "$?"
+
 echo "=== strip_cn_features（改写与 XML 校验）==="
 XT=${TMPDIR:-/tmp}/hf_xml_test.$$
 mkdir -p "$XT"
